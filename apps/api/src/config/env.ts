@@ -65,6 +65,8 @@ const envSchema = z
     /** Commitment at which Fuse reports an on-chain change as effective (D-027). */
     SOLANA_COMMITMENT: z.enum(["confirmed", "finalized"]).default("confirmed"),
     SOLANA_RPC_TIMEOUT_MS: positiveInt(500, 120_000).default(10_000),
+    RECONCILIATION_WORKER_ENABLED: booleanString.default(true),
+    RECONCILIATION_INTERVAL_MS: positiveInt(100, 600_000).default(2_000),
 
     SESSION_TOKEN_PEPPER: secret,
     API_KEY_PEPPER: secret,
@@ -147,6 +149,7 @@ export interface AppConfig {
     commitment: RawEnv["SOLANA_COMMITMENT"];
     rpcTimeoutMs: number;
   };
+  worker: { enabled: boolean; intervalMs: number };
   cors: { allowedOrigins: string[] };
   rateLimit: { max: number; windowMs: number; authMax: number };
   docs: { enabled: boolean };
@@ -206,6 +209,7 @@ export function loadConfig(source: NodeJS.ProcessEnv | Record<string, string | u
       commitment: env.SOLANA_COMMITMENT,
       rpcTimeoutMs: env.SOLANA_RPC_TIMEOUT_MS,
     },
+    worker: { enabled: env.RECONCILIATION_WORKER_ENABLED, intervalMs: env.RECONCILIATION_INTERVAL_MS },
     cors: { allowedOrigins: env.CORS_ALLOWED_ORIGINS },
     rateLimit: { max: env.RATE_LIMIT_MAX, windowMs: env.RATE_LIMIT_WINDOW_MS, authMax: env.AUTH_RATE_LIMIT_MAX },
     docs: { enabled: env.API_DOCS_ENABLED ?? env.NODE_ENV !== "production" },

@@ -27,6 +27,13 @@ export const PERMISSIONS = {
   "api_keys:issue": ["owner"],
   "api_keys:revoke": ["owner", "operator"],
   "audit:read": ["owner", "operator"],
+  // Part 3 — vaults and payments. Preparing a transaction grants nothing: the vault OWNER WALLET
+  // must still sign it. Containment (pause/revoke) may be prepared by operators.
+  "vaults:read": ["owner", "operator"],
+  "vaults:create": ["owner"],
+  "vaults:manage": ["owner"],
+  "vaults:contain": ["owner", "operator"],
+  "transactions:read": ["owner", "operator"],
 } as const satisfies Record<string, readonly OrganizationRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

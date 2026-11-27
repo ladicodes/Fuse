@@ -11,12 +11,12 @@ import {
   VAULT_DISCRIMINATOR,
   VaultStatus,
 } from "@fuse/program-client";
-import { decodeToken, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { decodeMint, decodeToken, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import {
   type Address,
   address,
   type Base64EncodedWireTransaction,
-  type Commitment,
+
   createSolanaRpc,
   type EncodedAccount,
   fetchEncodedAccount,
@@ -116,7 +116,7 @@ export class RpcUnavailableError extends Error {
 export class FuseChain {
   public readonly rpc: Rpc<SolanaRpcApi>;
   public readonly programAddress: Address;
-  public readonly commitment: Commitment;
+  public readonly commitment: "confirmed" | "finalized";
   private readonly timeoutMs: number;
 
   public constructor(config: Pick<AppConfig, "solana">, rpc?: Rpc<SolanaRpcApi>) {
@@ -217,15 +217,47 @@ export class FuseChain {
     return this.call("getBlockHeight", () => this.rpc.getBlockHeight({ commitment: this.commitment }).send({ abortSignal: this.signal() }));
   }
 
+  /**
+   * Finalized block height. A transaction is declared EXPIRED only when the FINALIZED height is
+   * beyond its lastValidBlockHeight: then no fork can still include it (D-027).
+   */
+  public async getFinalizedBlockHeight(): Promise<bigint> {
+    return this.call("getBlockHeight", () => this.rpc.getBlockHeight({ commitment: "finalized" }).send({ abortSignal: this.signal() }));
+  }
+
+  /** Classic SPL mint (82 bytes, owned by the token program), or null. */
+  public async getMint(mint: Address): Promise<{ decimals: number; supply: bigint } | null> {
+    const account = await this.typedAccount(mint, TOKEN_PROGRAM_ADDRESS, null, "getMint");
+    if (account === null || account.data.length !== 82) return null;
+    try {
+      const { data } = decodeMint(account);
+      return data.isInitialized ? { decimals: data.decimals, supply: data.supply } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  public async associatedTokenAddress(owner: Address, mint: Address): Promise<Address> {
+    const [ata] = await findAssociatedTokenPda({ owner, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+    return ata;
+  }
+
+  /** Recent signatures that touched `address` (newest first). */
+  public async getSignaturesForAddress(target: Address, limit = 10) {
+    return this.call("getSignaturesForAddress", () =>
+      this.rpc.getSignaturesForAddress(target, { limit, commitment: this.commitment }).send({ abortSignal: this.signal() }),
+    );
+  }
+
   public async getSlot(): Promise<bigint> {
     return this.call("getSlot", () => this.rpc.getSlot({ commitment: this.commitment }).send({ abortSignal: this.signal() }));
   }
 
   /** Simulation is advisory only (spec §3.3): the program re-checks everything at execution. */
-  public async simulate(wire: Base64EncodedWireTransaction) {
+  public async simulate(wire: Base64EncodedWireTransaction, options: { sigVerify?: boolean } = {}) {
     const { value } = await this.call("simulateTransaction", () =>
       this.rpc
-        .simulateTransaction(wire, { encoding: "base64", commitment: this.commitment, sigVerify: true, replaceRecentBlockhash: false })
+        .simulateTransaction(wire, { encoding: "base64", commitment: this.commitment, sigVerify: options.sigVerify ?? true, replaceRecentBlockhash: false })
         .send({ abortSignal: this.signal() }),
     );
     return value;

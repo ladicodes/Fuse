@@ -1,3 +1,4 @@
+import { isBaseUnitString } from "@fuse/shared";
 import { isAddress, isOffCurveAddress } from "@solana/addresses";
 import { z } from "zod";
 
@@ -32,6 +33,21 @@ export const base58Signature = z
   .regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/, "must be a base58-encoded 64-byte Ed25519 signature");
 
 export const uuid = z.uuid();
+
+/**
+ * Financial amount in integer base units: a canonical decimal STRING (never a JSON number),
+ * 1 ≤ x ≤ u64::MAX. Parsed to bigint; serialized back with formatBaseUnits.
+ */
+export const positiveBaseUnits = z
+  .string()
+  .refine((value) => isBaseUnitString(value) && value !== "0", "must be a canonical integer string of base units between 1 and 18446744073709551615")
+  .transform((value) => BigInt(value));
+
+export const unixSeconds = z
+  .string()
+  .regex(/^-?(0|[1-9][0-9]{0,18})$/, "must be an integer string of unix seconds")
+  .transform((value) => BigInt(value))
+  .refine((value) => value >= -(2n ** 63n) && value < 2n ** 63n, "out of i64 range");
 
 export const idParams = z.object({ id: uuid });
 

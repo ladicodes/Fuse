@@ -32,6 +32,8 @@ export interface AuthGuards {
   requireUser: preHandlerAsyncHookHandler;
   /** Requires an agent API key. User sessions are rejected before any lookup. */
   requireAgent: preHandlerAsyncHookHandler;
+  /** Accepts either credential type (read endpoints whose scope depends on the principal). */
+  requireAny: preHandlerAsyncHookHandler;
   /**
    * Authenticates a user session on demand, for routes where only some inputs need a session
    * (e.g. wallet linking). Routes that never need one (sign-in) never evaluate credentials, so
@@ -57,13 +59,8 @@ export function createAuthGuards(auth: AuthService, apiKeys: ApiKeyService): Aut
     return principal;
   };
 
-  return {
-    authenticateUser,
-    requireUser: async (request) => {
-      await authenticateUser(request);
-    },
-    requireAgent: async (request) => {
-      const token = bearerToken(request);
+  const authenticateAgent = async (request: FastifyRequest): Promise<void> => {
+    const token = bearerToken(request);
       if (token === undefined) {
         throw new AppError("UNAUTHENTICATED", "Authentication required");
       }
@@ -74,6 +71,21 @@ export function createAuthGuards(auth: AuthService, apiKeys: ApiKeyService): Aut
         throw new AppError("INVALID_CREDENTIALS", "Unrecognized credential");
       }
       request.principal = await apiKeys.authenticate(token);
+  };
+
+  return {
+    authenticateUser,
+    requireUser: async (request) => {
+      await authenticateUser(request);
+    },
+    requireAgent: authenticateAgent,
+    requireAny: async (request) => {
+      const token = bearerToken(request);
+      if (token?.startsWith(API_KEY_TOKEN_PREFIX) === true) {
+        await authenticateAgent(request);
+      } else {
+        await authenticateUser(request);
+      }
     },
   };
 }
