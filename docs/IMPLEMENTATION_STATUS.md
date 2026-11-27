@@ -6,19 +6,20 @@
 
 | Field | Value |
 |---|---|
-| Current stage | Part 1 — Architecture and Backend Foundation |
-| Current stage state | Implementation finished; awaiting independent review |
-| Completed stages | Part 1 (implementation complete, not yet approved) |
-| Approved stages | **None** |
-| Pending stages | Part 2, Part 3, Part 4, Part 5 |
-| Next authorized action | **None.** Wait for explicit approval ("Part 1 approved. Proceed to Part 2.") or corrections to Part 1 |
+| Current stage | Part 2 — Solana Vault and Financial Policy Engine (in progress) |
+| Current stage state | Part 2 implementation in progress |
+| Completed stages | Part 1 |
+| Approved stages | **Part 1** (approved 2026-11-27) |
+| Pending stages | Part 2, Part 3 (both authorized), Part 4, Part 5 (not authorized) |
+| Next authorized action | Implement Part 2; if its internal verification gate passes, proceed to Part 3. **Part 4 is NOT authorized.** |
 | Git | Local repo initialized during Part 1. Branch `feat/part-1-foundation`; Part 1 implementation commit `0c7a525`. No remote; nothing pushed; `main` has no commits |
 
 ## Approval log
 
 | Date | Stage | Decision | Recorded by |
 |---|---|---|---|
-| — | — | No approvals yet | — |
+| 2026-11-27 | Part 1 | **Approved** after independent report-level review. All Part 1 decisions approved (native wallet auth D-004, TypeScript 6.0.3 D-002, signer-key proof of possession D-008, terminal revocation and fixed UTC-day windows D-014/D-017). Receipt-PDA replay protection (D-014) approved subject to secure replay protection and account lifecycle management. | Claude (per user instruction) |
+| 2026-11-27 | Parts 2 and 3 | **Authorized** together: complete Part 2, pass an internal verification gate (report in `docs/evidence/PART_2_REPORT.md`), then proceed automatically to Part 3 only if every mandatory Part 2 criterion is met. Stop on critical issues, failing mandatory tests or blockers to actual Solana execution. Part 4 must not be started. | Claude (per user instruction) |
 
 ## Implemented functionality (Part 1)
 
