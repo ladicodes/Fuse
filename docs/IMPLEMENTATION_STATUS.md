@@ -12,7 +12,7 @@
 | Approved stages | **None** |
 | Pending stages | Part 2, Part 3, Part 4, Part 5 |
 | Next authorized action | **None.** Wait for explicit approval ("Part 1 approved. Proceed to Part 2.") or corrections to Part 1 |
-| Git | Local repo initialized during Part 1 on branch `feat/part-1-foundation` (no remote; nothing pushed; `main` has no commits) |
+| Git | Local repo initialized during Part 1. Branch `feat/part-1-foundation`; Part 1 implementation commit `0c7a525`. No remote; nothing pushed; `main` has no commits |
 
 ## Approval log
 
