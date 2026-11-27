@@ -184,7 +184,10 @@ Principle: operators may **contain** (disable, revoke); only owners may **grant 
 capability. Tenancy: non-members get `404` for every org-scoped resource (no existence oracle).
 Org roles grant **no on-chain authority**; on-chain authority belongs to the vault owner wallet.
 
-## 7. On-chain account structure [Planned: Part 2]
+## 7. On-chain account structure [Implemented: Part 2 — normative spec in PROTOCOL.md]
+
+> The design below was implemented with one refinement: receipts are vault-scoped
+> (`["receipt", vault, payment_id]`) rather than policy-scoped. PROTOCOL.md is authoritative.
 
 Single Anchor program `fuse`. No global admin key with power over funds (no "upgrade-authority
 can withdraw" path in program logic). Supported token program: SPL Token (classic) only;

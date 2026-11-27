@@ -65,3 +65,29 @@ Each security-critical line was temporarily broken, the relevant suite run, and 
 | 5 | Self-review | `<> NULL` comparison in a key-availability query would never match | Explicit `ne()` branch | agents disjointness/conflict tests |
 | 6 | Lint | `CryptoKey`/`CryptoKeyPair` types from `@solana/keys` silently resolved to `any` (hidden by `skipLibCheck`) | Global type aliases to Node's `webcrypto` types | typecheck + lint now strict on those call sites |
 | 7 | Review | `updated_at` trigger would bump on every activity heartbeat | Trigger ignores `last_observed_at` / `last_used_at`-only changes | `constraints.test.ts` trigger test |
+
+## Part 2 — internal verification gate (2026-11-27)
+
+Full detail: `docs/evidence/PART_2_REPORT.md` §4. Run after `npm run clean`.
+
+| Suite | Class | Command | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| Lint / typecheck / build / program build + IDL cmp | static/build | `npm run lint`, `npm run typecheck`, `npm run build`, `npm run program:build` | — | 0 | — |
+| Rust policy unit tests | unit (host) | `npm run test:program:rust` | 9 | 0 | 0 |
+| Program tests | actual SVM execution (LiteSVM + real fuse.so + SPL Token) | `npm run test:program` | 52 | 0 | 0 |
+| Backend chain client | actual Solana execution over JSON-RPC (solana-test-validator 3.1.10) | `npm run test:chain` | 5 | 0 | 0 |
+| Unit / HTTP (Part 1 regression) | unit | `npm run test:unit` | 80 | 0 | 0 |
+| Database integration (Parts 1–2) | real PostgreSQL 16 | `npm run test:db` | 83 | 0 | 0 |
+| Fresh-database migrations | real PostgreSQL | `npm run db:migrate` | 4 applied | — | — |
+| Compromised-signer demonstration | actual Solana execution (validator) | `npm run demo:compromised-signer` | 11/11 steps | 0 | — |
+
+Total automated: **229 passed, 0 failed, 0 skipped.** Mocked tests: none.
+
+Program mutation testing (rebuilt .so per mutant): allowlist check removed → 2 failures; vault-owned
+recipient constraint removed → 1; backwards-clock reset → 1; daily `<` vs `<=` → 5; receipt check
+removed → 4. All detected. Genuine program rebuilt afterwards (IDL byte-identical, sha256
+`1fb6d89a325f6f39d8096812f6edbb6c5842db33d370f7e7211425d26dc267e1`, reproducible from clean).
+
+Issues found and fixed in Part 2: F2-01 type confusion in chain reads (High), F2-02 bigint error
+index not parsed (Medium), F2-03 harness relying on signature dedup (test integrity) — each with a
+regression test. Toolchain issue found and resolved: Anchor 1.2 defaults to SBPF v3 (D-019).

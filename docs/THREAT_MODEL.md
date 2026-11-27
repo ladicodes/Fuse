@@ -1,7 +1,7 @@
 # Fuse — Threat Model
 
-> Covers the whole system. Controls marked **[P1]** are implemented and tested; others are the
-> required design for the stage indicated and are **not yet implemented**.
+> Covers the whole system. Controls marked **[P1]**/**[P2]** are implemented and tested; others are
+> the required design for the stage indicated. Part 2 internal review findings: evidence/PART_2_REPORT.md §3.
 
 ## 1. Assets
 
@@ -44,7 +44,9 @@ withdraw/change ownership. These hold even if the backend is bypassed or comprom
   owner's responsibility; Fuse bounds the blast radius, it does not make it zero.
 - Allowlisted recipients that are themselves malicious or compromised.
 - A compromised owner wallet (out of scope by assumption).
-- Bugs in the Fuse program (mitigated by adversarial tests; no external audit yet).
+- Bugs in the Fuse program (mitigated by adversarial and mutation tests; no external audit yet).
+- A malicious or compromised **program upgrade authority**, which can replace the program (PROTOCOL.md §9).
+- Payments that land on-chain before a revocation transaction executes (ordering race, PROTOCOL.md §7).
 - AI-based detection is **heuristic**: it may miss prompt injection, and a backend BLOCK cannot
   stop an agent that signs and submits a policy-compliant payment directly to the program.
 - API key revocation stops API access only; it does **not** revoke on-chain delegation. On-chain
@@ -93,7 +95,7 @@ withdraw/change ownership. These hold even if the backend is bypassed or comprom
 | **Agent key equals a human wallet** (agent would hold owner authority) | Human wallets and agent signer keys are disjoint, enforced under a per-address advisory lock across both tables; an agent key also cannot sign in as a user |
 | Signer-key squatting by another tenant | Binding requires proof of possession by the key itself |
 
-### 5.4 On-chain protocol [P2 — planned, mandatory]
+### 5.4 On-chain protocol [P2 — implemented; see PROTOCOL.md §8 for the invariant→test map]
 
 Signer validation; account owner/PDA/bump validation; mint and token-program validation;
 recipient token-account mint and **authority** validation; vault↔policy and agent↔policy binding

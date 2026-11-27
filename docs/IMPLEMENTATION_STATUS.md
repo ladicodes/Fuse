@@ -6,9 +6,9 @@
 
 | Field | Value |
 |---|---|
-| Current stage | Part 2 — Solana Vault and Financial Policy Engine (in progress) |
-| Current stage state | Part 2 implementation in progress |
-| Completed stages | Part 1 |
+| Current stage | Part 3 — Transaction Infrastructure and Developer SDK (in progress) |
+| Current stage state | Part 2 complete; internal verification gate PASSED (docs/evidence/PART_2_REPORT.md); Part 3 in progress |
+| Completed stages | Part 1; Part 2 (internal gate passed; not yet independently reviewed) |
 | Approved stages | **Part 1** (approved 2026-11-27) |
 | Pending stages | Part 2, Part 3 (both authorized), Part 4, Part 5 (not authorized) |
 | Next authorized action | Implement Part 2; if its internal verification gate passes, proceed to Part 3. **Part 4 is NOT authorized.** |
@@ -20,6 +20,13 @@
 |---|---|---|---|
 | 2026-11-27 | Part 1 | **Approved** after independent report-level review. All Part 1 decisions approved (native wallet auth D-004, TypeScript 6.0.3 D-002, signer-key proof of possession D-008, terminal revocation and fixed UTC-day windows D-014/D-017). Receipt-PDA replay protection (D-014) approved subject to secure replay protection and account lifecycle management. | Claude (per user instruction) |
 | 2026-11-27 | Parts 2 and 3 | **Authorized** together: complete Part 2, pass an internal verification gate (report in `docs/evidence/PART_2_REPORT.md`), then proceed automatically to Part 3 only if every mandatory Part 2 criterion is met. Stop on critical issues, failing mandatory tests or blockers to actual Solana execution. Part 4 must not be started. | Claude (per user instruction) |
+
+## Implemented functionality (Part 2)
+
+- Anchor program `fuse` (SBPF v0): vaults, deposits, owner withdrawals, delegation, policy updates, pause/resume, terminal revocation, policy-checked payments, vault-scoped receipt PDAs (PROTOCOL.md).
+- `@fuse/program-client` (Codama/kit) and backend `apps/api/src/blockchain` (typed RPC reads, allowance mirror, instruction builders, error mapping).
+- Migrations 0002/0003: `vaults`, `policies`, append-only `policy_snapshots`.
+- Compromised-signer demonstration on a local validator (evidence/part2-compromised-signer.*).
 
 ## Implemented functionality (Part 1)
 

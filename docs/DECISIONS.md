@@ -18,11 +18,18 @@ that stage is authorized). Changes to accepted decisions require a new entry.
 | D-011 | Non-members get 404 for tenant resources | Accepted (P1) |
 | D-012 | In-memory rate-limit store for the MVP | Accepted (P1) |
 | D-013 | Operators contain, owners grant/restore | Accepted (P1) |
-| D-014 | On-chain replay protection via PaymentReceipt PDA; terminal revocation | Proposed (P2) |
-| D-015 | Solana client library: @solana/kit family | Accepted for P1 use; P2 to confirm |
-| D-016 | SPL Token classic only; Token-2022 deferred | Proposed (P2) |
-| D-017 | Fixed UTC day spending window | Proposed (P2) |
+| D-014 | On-chain replay protection via vault-scoped PaymentReceipt PDA; terminal revocation | Accepted (P2; approved by user) |
+| D-015 | Solana client library: @solana/kit family (no web3.js v1) | Accepted (P2) |
+| D-016 | SPL Token classic only; Token-2022 deferred | Accepted (P2) |
+| D-017 | Fixed UTC day spending window | Accepted (P2; approved by user) |
 | D-018 | Test isolation via per-file template-cloned databases | Accepted (P1) |
+| D-019 | Build the program as SBPF v0 (`anchor build --arch v0`) | Accepted (P2) |
+| D-020 | Program tests: Rust unit (policy math) + LiteSVM (real .so) + solana-test-validator (RPC) | Accepted (P2) |
+| D-021 | Codama-generated kit client; consumers type-check against its .d.ts | Accepted (P2) |
+| D-022 | Receipt created manually in `pay` (stable error, pre-funded address handling) | Accepted (P2) |
+| D-023 | Agent signer is fee payer and receipt rent payer; backend holds no hot key | Accepted (P2/P3) |
+| D-024 | Chain reads verify owner + discriminator before decoding; only RPC failures raise RpcUnavailableError | Accepted (P2) |
+| D-025 | Mainnet refused by configuration | Accepted (P2) |
 
 ### D-001 Modular monolith
 Spec §5 prefers a modular monolith without Redis/Kafka/K8s. npm workspaces (npm 12 is installed;
@@ -94,12 +101,14 @@ Mirrors the guardian rule in spec §4.5: actions that reduce capability (disable
 are open to operators; actions that grant or restore it (issue/rotate keys, re-enable agents, bind
 signer keys, manage members, rename org) are owner-only.
 
-### D-014 (Proposed) Replay protection and lifecycle
+### D-014 Replay protection and lifecycle (Accepted — see PROTOCOL.md §5)
 Option A — `PaymentReceipt` PDA `["receipt", policy, payment_id]` created with `init` in `pay`:
 duplicate `payment_id` fails on-chain; receipt existence lets reconciliation resolve UNKNOWN
 outcomes authoritatively; costs rent (~0.0016 SOL per payment, paid by the fee payer).
 Option B — monotonic nonce in the policy: no rent, but no durable per-payment evidence and nonce
-assignment couples to backend sequencing. **Proposed: A.** Policies and receipts are not closable in
+assignment couples to backend sequencing. **Chosen: A**, with the receipt scoped to the VAULT
+(`["receipt", vault, payment_id]`, refined from the per-policy draft) so key rotation cannot re-open a
+logical payment. Policies and receipts are not closable in
 the MVP; revocation is terminal per (vault, signer) so close/recreate cannot reset lifetime spend
 or reuse payment ids. Final decision at Part 2.
 
@@ -110,11 +119,11 @@ Codama-generated `@solana/kit` clients from the Anchor 1.2 IDL; `@anchor-lang/co
 `@solana/web3.js` v1 and would introduce a second Solana library — only acceptable for tests, if at
 all, with justification recorded here.
 
-### D-016 (Proposed) Token program scope
+### D-016 Token program scope (Accepted)
 SPL Token classic only. Token-2022 extensions (transfer fees, hooks, confidential transfers) change
 "amount received" semantics and add CPI surface; deferred.
 
-### D-017 (Proposed) Spending window
+### D-017 Spending window (Accepted)
 Fixed UTC day: `day_index = floor(unix_timestamp / 86400)` from the Clock sysvar; `spent_in_day`
 resets when a payment observes a new day index. Documented as fixed, never as rolling.
 
@@ -122,10 +131,48 @@ resets when a payment observes a new day index. Documented as fixed, never as ro
 Per-file databases cloned from a migrated template give real-PostgreSQL isolation with parallel
 files and no cross-test leakage, without mocking. Concurrent clone conflicts are retried.
 
+### D-019 SBPF v0
+Anchor CLI 1.2.0's `build` passes `--arch v3` by default (`anchor build --help`). The v3 ELF
+(e_flags = 3) is rejected by LiteSVM 0.10's loader (`InvalidAccountData`), and SBPF v3 is not the
+broadly deployed format. Verified: `--arch v0` builds load and execute in LiteSVM and on
+solana-test-validator 3.1.10. `npm run program:build` always passes `--arch v0`. The anchor-lang
+requirement string must stay `"1.2.0"` (anchor-cli 1.2.0 refuses `=1.2.2`); Cargo.lock pins 1.2.2.
+
+### D-020 Program test environments
+(1) `cargo test -p fuse --lib`: pure policy rules (boundaries, overflow, windows) on the host.
+(2) LiteSVM (npm 1.6.2): executes the compiled `.so` and the real SPL Token program in-process with a
+controllable Clock — used for every adversarial case. (3) solana-test-validator: real JSON-RPC,
+websockets, concurrency between independently broadcast transactions, and demonstrations.
+
+### D-021 Generated client
+Codama renders from `packages/program-client/idl/fuse.json` with `.js` import extensions and no nested
+package.json. The generated code is not compatible with `exactOptionalPropertyTypes`, so only that
+package relaxes the flag; its `exports` list `types` (dist .d.ts) before `source`, so strict consumers
+type-check against declarations, while tsx/vitest load source.
+
+### D-022 Manual receipt creation
+`init` would surface a generic system-program error for duplicates. Manual creation returns
+`PaymentAlreadyProcessed` (6027) and tops up/allocates/assigns a pre-funded address.
+
+### D-023 Fee and rent payer
+The Fuse-built `pay` transaction uses the agent signer as fee payer and receipt payer. The backend
+therefore needs no hot wallet and cannot be drained of SOL by agents. Agents must hold SOL (≈ 0.0021 SOL
+per payment including rent). A relayer remains possible on-chain (`payer` is separate) but is deferred.
+
+### D-024 Typed chain reads
+Owner program and Anchor discriminator are verified before decoding; mismatches return null. This
+was a fix for internal finding F2-01 (type confusion reported as RPC outage).
+
+### D-025 No mainnet
+`SOLANA_CLUSTER=mainnet` fails configuration validation in every environment.
+
 ## Environment versions recorded at Part 1
 
 Node 24.19.0, npm 12.0.2, PostgreSQL 16.15 (Homebrew), rustc 1.98.1, cargo 1.98.1,
 solana-cli 3.1.10 (Agave), cargo-build-sbf 3.1.10 / platform-tools v1.52 (rustc 1.89.0),
-anchor-cli 1.2.0 (avm 1.1.2), Docker not installed. Key packages: fastify 5.12.8, zod 4.6.7,
+anchor-cli 1.2.0 (avm 1.1.2), Docker not installed.
+Part 2 additions: anchor-lang/anchor-spl 1.2.2 (crates), litesvm 1.6.2 (npm), @solana/kit 8.6.0,
+@solana/sysvars 8.6.0, @solana-program/token 0.18.0, @solana-program/system 0.16.0, codama 1.11.0,
+@codama/nodes-from-anchor 1.5.6, @codama/renderers-js 2.9.1, solana-test-validator 3.1.10. Key packages: fastify 5.12.8, zod 4.6.7,
 fastify-type-provider-zod 7.0.0, drizzle-orm 0.45.4, drizzle-kit 0.31.11, postgres 4.1.1,
 pino 10.4.0, @solana/* 8.6.0, vitest 5.1.2, eslint 10.15.0, typescript-eslint 8.74.0, typescript 6.0.3.
