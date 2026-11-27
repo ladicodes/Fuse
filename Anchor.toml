@@ -1,0 +1,18 @@
+# Fuse Anchor workspace. Build with `npm run program:build` (anchor build --arch v0); see DECISIONS D-019.
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+fuse = "2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9"
+
+[provider]
+# Local development only. Fuse scripts pass explicit keypairs and RPC URLs; this default is not
+# used to sign anything automatically.
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "echo 'Use npm run test:program (LiteSVM) and npm run test:program:rust'"

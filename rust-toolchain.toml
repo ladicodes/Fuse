@@ -1,0 +1,5 @@
+# Matches the Solana platform-tools v1.52 compiler (rustc 1.89.0) used by cargo-build-sbf 3.1.10.
+[toolchain]
+channel = "1.89.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
