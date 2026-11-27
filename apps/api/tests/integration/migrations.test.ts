@@ -3,15 +3,18 @@ import { getMigrationStatus, runMigrations } from "../../src/db/migrate.js";
 import { call, createHarness, type Harness } from "../helpers/harness.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/test-db.js";
 
-const PART_1_TABLES = [
+const EXPECTED_TABLES = [
   "agent_api_keys",
   "agents",
   "audit_events",
   "organization_memberships",
   "organizations",
+  "policies",
+  "policy_snapshots",
   "user_sessions",
   "user_wallets",
   "users",
+  "vaults",
   "wallet_challenges",
 ];
 
@@ -45,7 +48,7 @@ describe("migrations (real PostgreSQL)", () => {
     const tables = await db.handle.sql<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name
     `;
-    expect(tables.map((row) => row.table_name)).toEqual(PART_1_TABLES);
+    expect(tables.map((row) => row.table_name)).toEqual(EXPECTED_TABLES);
     const ready = await call(harness.app, "GET", "/ready");
     expect(ready.status).toBe(200);
     expect(ready.body.data.status).toBe("ready");
@@ -70,7 +73,7 @@ describe("migrations (real PostgreSQL)", () => {
     expect(floats).toEqual([]);
   });
 
-  it("installs the audit append-only and updated_at triggers", async () => {
+  it("installs the append-only (audit, policy snapshots) and updated_at triggers", async () => {
     const triggers = await db.handle.sql<{ tgname: string }[]>`
       SELECT tgname FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname
     `;
@@ -79,7 +82,10 @@ describe("migrations (real PostgreSQL)", () => {
       "audit_events_append_only",
       "organization_memberships_set_updated_at",
       "organizations_set_updated_at",
+      "policies_set_updated_at",
+      "policy_snapshots_append_only",
       "users_set_updated_at",
+      "vaults_set_updated_at",
     ]);
   });
 });

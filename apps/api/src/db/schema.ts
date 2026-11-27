@@ -1,11 +1,14 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -305,3 +308,138 @@ export type UserSession = typeof userSessions.$inferSelect;
 export type AgentApiKey = typeof agentApiKeys.$inferSelect;
 export type AuditEvent = typeof auditEvents.$inferSelect;
 export type OrganizationRole = OrganizationMembership["role"];
+
+// =====================================================================================
+// Part 2 — references to on-chain state. These rows are an INDEX/CACHE of Solana accounts.
+// They are never authoritative for balances or permissions; decisions re-read the chain.
+// =====================================================================================
+
+const U64_MAX_SQL = "18446744073709551615";
+const u64 = (name: string) => numeric(name, { precision: 20, scale: 0 });
+const u64Check = (column: AnyPgColumn) => sql`${column} >= 0 AND ${column} <= ${sql.raw(U64_MAX_SQL)}`;
+
+export const vaults = pgTable(
+  "vaults",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    cluster: text("cluster", { enum: ["devnet", "testnet", "localnet", "mainnet"] }).notNull(),
+    programId: text("program_id").notNull(),
+    /** Vault PDA ["vault", owner, vault_index]. */
+    address: text("address").notNull(),
+    /** Human owner wallet (a verified wallet of the creating user). The only key that administers it. */
+    ownerWallet: text("owner_wallet").notNull(),
+    vaultIndex: u64("vault_index").notNull(),
+    mint: text("mint").notNull(),
+    tokenAccount: text("token_account").notNull(),
+    label: text("label").notNull(),
+    /** Whether the creation transaction has been observed as confirmed on-chain. */
+    onchainState: text("onchain_state", { enum: ["pending", "active", "failed"] }).notNull().default("pending"),
+    /** Last observed on-chain status (cache; re-read before decisions). */
+    statusCache: text("status_cache", { enum: ["active", "paused"] }),
+    lastSyncedSlot: bigint("last_synced_slot", { mode: "bigint" }),
+    lastSyncedAt: tz("last_synced_at"),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("vaults_chain_address_unique").on(t.cluster, t.programId, t.address),
+    unique("vaults_owner_index_unique").on(t.cluster, t.programId, t.ownerWallet, t.vaultIndex),
+    unique("vaults_id_organization_unique").on(t.id, t.organizationId),
+    index("vaults_organization_created_idx").on(t.organizationId, t.createdAt.desc(), t.id.desc()),
+    check("vaults_address_format", sql`${t.address} ~ ${sql.raw(`'${BASE58_ADDRESS}'`)}`),
+    check("vaults_owner_format", sql`${t.ownerWallet} ~ ${sql.raw(`'${BASE58_ADDRESS}'`)}`),
+    check("vaults_mint_format", sql`${t.mint} ~ ${sql.raw(`'${BASE58_ADDRESS}'`)}`),
+    check("vaults_program_format", sql`${t.programId} ~ ${sql.raw(`'${BASE58_ADDRESS}'`)}`),
+    check("vaults_vault_index_u64", u64Check(t.vaultIndex)),
+    check("vaults_label_length", sql`char_length(${t.label}) BETWEEN 1 AND 100`),
+    check("vaults_cluster_valid", sql`${t.cluster} IN ('devnet', 'testnet', 'localnet', 'mainnet')`),
+    check("vaults_onchain_state_valid", sql`${t.onchainState} IN ('pending', 'active', 'failed')`),
+    check("vaults_status_cache_valid", sql`${t.statusCache} IS NULL OR ${t.statusCache} IN ('active', 'paused')`),
+  ],
+);
+
+/** Reference to an on-chain AgentPolicy PDA ["policy", vault, agent_signer] for a Fuse agent. */
+export const policies = pgTable(
+  "policies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    vaultId: uuid("vault_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    address: text("address").notNull(),
+    agentSigner: text("agent_signer").notNull(),
+    onchainState: text("onchain_state", { enum: ["pending", "active", "failed"] }).notNull().default("pending"),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "policies_vault_organization_fk",
+      columns: [t.vaultId, t.organizationId],
+      foreignColumns: [vaults.id, vaults.organizationId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "policies_agent_organization_fk",
+      columns: [t.agentId, t.organizationId],
+      foreignColumns: [agents.id, agents.organizationId],
+    }).onDelete("restrict"),
+    unique("policies_address_unique").on(t.address),
+    unique("policies_vault_signer_unique").on(t.vaultId, t.agentSigner),
+    index("policies_agent_idx").on(t.agentId),
+    check("policies_address_format", sql`${t.address} ~ ${sql.raw(`'${BASE58_ADDRESS}'`)}`),
+    check("policies_signer_format", sql`${t.agentSigner} ~ ${sql.raw(`'${BASE58_ADDRESS}'`)}`),
+    check("policies_onchain_state_valid", sql`${t.onchainState} IN ('pending', 'active', 'failed')`),
+  ],
+);
+
+/** Append-only observations of AgentPolicy accounts read from the chain (trigger-enforced). */
+export const policySnapshots = pgTable(
+  "policy_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    policyId: uuid("policy_id")
+      .notNull()
+      .references(() => policies.id, { onDelete: "restrict" }),
+    observedSlot: bigint("observed_slot", { mode: "bigint" }).notNull(),
+    observedAt: tz("observed_at").notNull().defaultNow(),
+    status: text("status", { enum: ["active", "paused", "revoked"] }).notNull(),
+    policyVersion: integer("policy_version").notNull(),
+    maxPerPayment: u64("max_per_payment").notNull(),
+    dailyLimit: u64("daily_limit").notNull(),
+    lifetimeLimit: u64("lifetime_limit").notNull(),
+    validFrom: bigint("valid_from", { mode: "bigint" }).notNull(),
+    validUntil: bigint("valid_until", { mode: "bigint" }).notNull(),
+    recipientMode: text("recipient_mode", { enum: ["allowlist", "unrestricted"] }).notNull(),
+    allowlist: text("allowlist").array().notNull(),
+    dayIndex: bigint("day_index", { mode: "bigint" }).notNull(),
+    spentInDay: u64("spent_in_day").notNull(),
+    lifetimeSpent: u64("lifetime_spent").notNull(),
+    paymentCount: u64("payment_count").notNull(),
+  },
+  (t) => [
+    index("policy_snapshots_policy_slot_idx").on(t.policyId, t.observedSlot.desc()),
+    check("policy_snapshots_status_valid", sql`${t.status} IN ('active', 'paused', 'revoked')`),
+    check("policy_snapshots_mode_valid", sql`${t.recipientMode} IN ('allowlist', 'unrestricted')`),
+    check("policy_snapshots_version_positive", sql`${t.policyVersion} >= 1`),
+    check("policy_snapshots_allowlist_bounded", sql`cardinality(${t.allowlist}) <= 10`),
+    check("policy_snapshots_max_u64", u64Check(t.maxPerPayment)),
+    check("policy_snapshots_daily_u64", u64Check(t.dailyLimit)),
+    check("policy_snapshots_lifetime_u64", u64Check(t.lifetimeLimit)),
+    check("policy_snapshots_spent_u64", u64Check(t.spentInDay)),
+    check("policy_snapshots_lifetime_spent_u64", u64Check(t.lifetimeSpent)),
+    check("policy_snapshots_count_u64", u64Check(t.paymentCount)),
+  ],
+);
+
+export type Vault = typeof vaults.$inferSelect;
+export type Policy = typeof policies.$inferSelect;
+export type PolicySnapshot = typeof policySnapshots.$inferSelect;

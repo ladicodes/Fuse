@@ -30,7 +30,7 @@ describe("database constraints (real PostgreSQL)", () => {
   });
 
   beforeEach(async () => {
-    await sql`TRUNCATE users, organizations, organization_memberships, agents, agent_api_keys, wallet_challenges, user_wallets, user_sessions, audit_events CASCADE`;
+    await sql`TRUNCATE users, organizations, organization_memberships, agents, agent_api_keys, wallet_challenges, user_wallets, user_sessions, audit_events, vaults, policies, policy_snapshots CASCADE`;
     [{ id: userId }] = (await sql`INSERT INTO users DEFAULT VALUES RETURNING id`) as unknown as [{ id: string }];
     [{ id: orgId }] = (await sql`INSERT INTO organizations (name, created_by_user_id) VALUES ('A', ${userId}) RETURNING id`) as unknown as [{ id: string }];
     [{ id: otherOrgId }] = (await sql`INSERT INTO organizations (name, created_by_user_id) VALUES ('B', ${userId}) RETURNING id`) as unknown as [{ id: string }];
@@ -229,5 +229,55 @@ describe("database constraints (real PostgreSQL)", () => {
     await sql`UPDATE agents SET description = 'changed' WHERE id = ${agentId}`;
     const [changed] = await sql<{ updated_at: Date }[]>`SELECT updated_at FROM agents WHERE id = ${agentId}`;
     expect(changed!.updated_at.getTime()).toBeGreaterThan(before!.updated_at.getTime());
+  });
+
+  describe("Part 2 vault and policy references", () => {
+    const vaultRow = (overrides: Record<string, unknown> = {}) => ({
+      organization_id: orgId,
+      cluster: "localnet",
+      program_id: ADDRESS_A,
+      address: ADDRESS_B,
+      owner_wallet: ADDRESS_A,
+      vault_index: "1",
+      mint: ADDRESS_A,
+      token_account: ADDRESS_B,
+      label: "Treasury",
+      created_by_user_id: userId,
+      ...overrides,
+    });
+
+    it("stores u64 values exactly and rejects values outside the u64 range", async () => {
+      await sql`INSERT INTO vaults ${sql(vaultRow({ vault_index: "18446744073709551615" }))}`;
+      const [row] = await sql<{ vault_index: string }[]>`SELECT vault_index FROM vaults`;
+      expect(row?.vault_index).toBe("18446744073709551615"); // NUMERIC returned as an exact string
+      await rejects(sql`INSERT INTO vaults ${sql(vaultRow({ address: "8".repeat(40), vault_index: "18446744073709551616" }))}`, "vaults_vault_index_u64");
+      await rejects(sql`INSERT INTO vaults ${sql(vaultRow({ address: "9".repeat(40), vault_index: "-1" }))}`, "vaults_vault_index_u64");
+      await rejects(sql`INSERT INTO vaults ${sql(vaultRow({ address: "7".repeat(40), cluster: "mainnet-beta" }))}`, "vaults_cluster_valid");
+      await rejects(sql`INSERT INTO vaults ${sql(vaultRow({ vault_index: "2" }))}`, "vaults_chain_address_unique");
+    });
+
+    it("binds policies to the same organization as both their vault and their agent", async () => {
+      const [{ id: vaultId }] = (await sql`INSERT INTO vaults ${sql(vaultRow())} RETURNING id`) as unknown as [{ id: string }];
+      const [{ id: foreignAgent }] = (await sql`
+        INSERT INTO agents (organization_id, name, created_by_user_id) VALUES (${otherOrgId}, 'foreign', ${userId}) RETURNING id
+      `) as unknown as [{ id: string }];
+      const policy = (overrides: Record<string, unknown>) => ({
+        organization_id: orgId, vault_id: vaultId, agent_id: agentId, address: ADDRESS_A, agent_signer: ADDRESS_B, created_by_user_id: userId, ...overrides,
+      });
+      await rejects(sql`INSERT INTO policies ${sql(policy({ agent_id: foreignAgent }))}`, "policies_agent_organization_fk");
+      await rejects(sql`INSERT INTO policies ${sql(policy({ organization_id: otherOrgId, agent_id: foreignAgent }))}`, "policies_vault_organization_fk");
+      const [{ id: policyId }] = (await sql`INSERT INTO policies ${sql(policy({}))} RETURNING id`) as unknown as [{ id: string }];
+
+      const snapshot = {
+        policy_id: policyId, observed_slot: "10", status: "active", policy_version: 1, max_per_payment: "10", daily_limit: "25",
+        lifetime_limit: "100", valid_from: "0", valid_until: "9223372036854775807", recipient_mode: "allowlist", allowlist: [ADDRESS_A],
+        day_index: "0", spent_in_day: "0", lifetime_spent: "0", payment_count: "0",
+      };
+      const [{ id: snapshotId }] = (await sql`INSERT INTO policy_snapshots ${sql(snapshot)} RETURNING id`) as unknown as [{ id: string }];
+      await expect(sql`UPDATE policy_snapshots SET lifetime_spent = 0 WHERE id = ${snapshotId}`).rejects.toThrow(/append-only/);
+      await expect(sql`DELETE FROM policy_snapshots WHERE id = ${snapshotId}`).rejects.toThrow(/append-only/);
+      await rejects(sql`INSERT INTO policy_snapshots ${sql({ ...snapshot, spent_in_day: "18446744073709551616" })}`, "policy_snapshots_spent_u64");
+      await rejects(sql`INSERT INTO policy_snapshots ${sql({ ...snapshot, allowlist: Array.from({ length: 11 }, () => ADDRESS_A) })}`, "policy_snapshots_allowlist_bounded");
+    });
   });
 });

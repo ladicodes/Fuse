@@ -15,6 +15,20 @@
       "when": 1795782100926,
       "tag": "0001_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795788986181,
+      "tag": "0002_vault_references",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795788986678,
+      "tag": "0003_policy_snapshot_append_only",
+      "breakpoints": true
     }
   ]
 }
