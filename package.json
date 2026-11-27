@@ -1,0 +1,38 @@
+{
+  "name": "fuse",
+  "private": true,
+  "description": "Fuse — a programmable financial firewall for autonomous AI agents on Solana.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/api"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/shared apps/api",
+    "typecheck": "tsc -p apps/api/tsconfig.test.json --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "npm run test:unit && npm run test:db",
+    "test:unit": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "dev": "npm run dev -w @fuse/api",
+    "start": "npm run start -w @fuse/api",
+    "db:generate": "npm run db:generate -w @fuse/api",
+    "db:migrate": "npm run db:migrate -w @fuse/api",
+    "db:seed": "npm run db:seed -w @fuse/api",
+    "clean": "rm -rf packages/*/dist apps/*/dist packages/*/tsconfig.tsbuildinfo apps/*/tsconfig.tsbuildinfo"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "eslint": "10.15.0",
+    "globals": "17.14.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

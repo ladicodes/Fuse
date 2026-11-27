@@ -1,6 +1,19 @@
 node_modules/
 dist/
+*.tsbuildinfo
+coverage/
+
+# Environment files — never commit real secrets
 .env
 .env.*
-*.log
+!.env.example
+
+# Solana / Anchor build output and local keys
+target/
+test-ledger/
+.anchor/
+*.keypair.json
+**/keys/*.json
+
 .DS_Store
+*.log
