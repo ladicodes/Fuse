@@ -16,6 +16,7 @@ export function baseTestEnv(overrides: Record<string, string | undefined> = {}):
     CORS_ALLOWED_ORIGINS: "https://app.fuse.test",
     RATE_LIMIT_MAX: "10000",
     AUTH_RATE_LIMIT_MAX: "10000",
+    RECONCILIATION_WORKER_ENABLED: "false",
     ...overrides,
   };
 }

@@ -19,6 +19,9 @@ describe("role permission matrix", () => {
       "api_keys:read",
       "api_keys:revoke",
       "audit:read",
+      "vaults:read",
+      "vaults:contain",
+      "transactions:read",
     ];
     const operatorDenied: Permission[] = [
       "organization:update",
@@ -26,6 +29,8 @@ describe("role permission matrix", () => {
       "agents:enable",
       "agents:bind_signer_key",
       "api_keys:issue",
+      "vaults:create",
+      "vaults:manage",
     ];
     for (const permission of operatorAllowed) expect(roleHasPermission("operator", permission)).toBe(true);
     for (const permission of operatorDenied) expect(roleHasPermission("operator", permission)).toBe(false);

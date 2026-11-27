@@ -47,7 +47,11 @@ async function waitForHealth(rpcUrl: string, timeoutMs: number): Promise<void> {
   throw new Error(`solana-test-validator did not become healthy at ${rpcUrl} within ${String(timeoutMs)}ms`);
 }
 
-export async function startValidator(options: { rpcPort?: number; upgradeAuthority?: string } = {}): Promise<RunningValidator> {
+/**
+ * `ticksPerSlot` (default 64 ≈ 400 ms slots) can be lowered so a blockhash (valid ~150 blocks)
+ * expires within seconds — used to test REAL blockhash expiry without waiting a minute.
+ */
+export async function startValidator(options: { rpcPort?: number; upgradeAuthority?: string; ticksPerSlot?: number } = {}): Promise<RunningValidator> {
   if (!existsSync(PROGRAM_SO)) {
     throw new Error(`Missing ${PROGRAM_SO}. Build the program first: npm run program:build`);
   }
@@ -67,6 +71,7 @@ export async function startValidator(options: { rpcPort?: number; upgradeAuthori
       "--faucet-port", String(rpcPort + 2),
       "--gossip-port", String(rpcPort + 3),
       "--dynamic-port-range", `${String(rpcPort + 10)}-${String(rpcPort + 40)}`,
+      ...(options.ticksPerSlot === undefined ? [] : ["--ticks-per-slot", String(options.ticksPerSlot)]),
       ...programArgs,
     ],
     { stdio: ["ignore", "ignore", "pipe"] },

@@ -176,6 +176,15 @@ describe("HTTP foundation (no database)", () => {
         "/api/v1/agents/{id}/api-keys",
         "/api/v1/agents/{id}/api-keys/{keyId}/rotate",
         "/api/v1/agents/{id}/api-keys/{keyId}",
+        "/api/v1/vaults",
+        "/api/v1/vaults/{id}/balance",
+        "/api/v1/vaults/{id}/policies/prepare",
+        "/api/v1/policies/{id}/revoke/prepare",
+        "/api/v1/admin-transactions/{id}/submit",
+        "/api/v1/transactions/prepare",
+        "/api/v1/transactions/submit",
+        "/api/v1/transactions/{id}/status",
+        "/api/v1/agent/policies",
       ]),
     );
   });
