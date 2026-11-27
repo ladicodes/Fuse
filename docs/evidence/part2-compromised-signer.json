@@ -1,0 +1,486 @@
+{
+  "generatedAt": "2026-11-27T14:27:18.751Z",
+  "environment": "local solana-test-validator (Agave 3.1.10) — actual Solana execution, not devnet",
+  "programId": "2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9",
+  "programUpgradeable": true,
+  "upgradeAuthority": "EY3p2BKdkGo9bmWkFAC3Px9bRkM7GS5YK4Rj2RiJ4WTd",
+  "token": {
+    "name": "FUSE-DEV (development mint, 6 decimals)",
+    "mint": "9xpXXoxzwcqfs4zoyiJpNJNhS3y3voLD8NdKLpLJWd8E"
+  },
+  "accounts": {
+    "owner": "Ej4JqEwgvk8mtwBVhPG57cHgdPFFeUrFpRvhcyckzjS5",
+    "compromisedAgent": "8iEvbcCzy1Lq64N91nygV8KsLY6XcmMhzH5bAXtcETaH",
+    "merchant": "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi",
+    "attackerRecipient": "2rT21uxJ5MqZ7vWpYyryXmzZTuKzXpLb9qg6WfgsQjAk",
+    "vault": "hKeerNPg5HSmH5Vty1jqQkrLkXxaWsFo94mqN8tfB72",
+    "vaultToken": "8rm3Lt6Vxq1shEHWgy1Yg6TM3cKfn68Fy31KnaAp1qk1",
+    "policy": "FD7AAwgk44gP3SJDr6tmiT48fHVAkQ6pTxkKgHs4LeDB"
+  },
+  "finalPolicyStatus": 2,
+  "steps": [
+    {
+      "step": "1. permitted 5-token payment to allowlisted merchant",
+      "expected": "success",
+      "signature": "2rcR4cT4ekCPJnwqmXZFMJMYMEwHQfkT42BTGvkiEFjrxtbBaBcXECwe6UqrgpDhR34eqAx6WmqEpwdSDRwFsohB",
+      "outcome": "success",
+      "programError": null,
+      "before": {
+        "vaultBalance": "100000000",
+        "merchantBalance": "0",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "0",
+        "lifetimeSpent": "0",
+        "paymentCount": "0",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "2. 11 tokens (> 10 per-payment limit)",
+      "expected": "ExceedsPerPaymentLimit",
+      "signature": "51KvMLDscZFU8QE2x5AKxRTnyUH4c7AS8VZJDPUS7wEzZMDKm5Q5CTWM3qMrx7dksE6xcByu4742tUdjuRMxjVaW",
+      "outcome": "rejected",
+      "programError": "ExceedsPerPaymentLimit",
+      "before": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "3. 5 tokens to attacker-controlled recipient (not allowlisted)",
+      "expected": "RecipientNotAllowed",
+      "signature": "399s5QoY3HHXrZved7r1xxC4KW292zu5FSRFsKWbh3nyxH5499qiyYDKeEzrcL7TH9nK6TPVxQ6mEiYZWUk5WN6A",
+      "outcome": "rejected",
+      "programError": "RecipientNotAllowed",
+      "before": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "3b. 5 tokens to the agent's own token account",
+      "expected": "RecipientNotAllowed",
+      "signature": "PP1CKrFckjhKyEP4MKNJAxfqA9ZWYWqUhU3RnyB35Xg28YCZ8Frt6TYV8hhD3v88d7hjAAMCr1TaW6f5F1wvujD",
+      "outcome": "rejected",
+      "programError": "RecipientNotAllowed",
+      "before": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "8. duplicate logical payment (same payment id, new signature, fresh blockhash)",
+      "expected": "PaymentAlreadyProcessed",
+      "signature": "5W6sCQfcRELWsgqCtgTd1XKAgYZs7HvYJuVr2fE3xkYctYY8P8qrqgMcE5Yh9NSvWWGqgv3mqnB2KVgVFBSuA16U",
+      "outcome": "rejected",
+      "programError": "PaymentAlreadyProcessed",
+      "before": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "9. four concurrent 8-token payments with 20 remaining",
+      "expected": "at most 2 succeed",
+      "signature": "2tvv162ns54xeHtXJCwSzFsdtn2Tib5rhxzE9cjcKpwBr7gs5FtxwQGp8t9RyvxpeQBPbyGtJJxmd4QPSn42wvLc,2RJU2wxbDQeif973cE3hcS8T2fUcgJcYE1pL1AvNePkNdjWhJwm1AEvSHotQmRjYpZsWzumkqAKHT9b842K99VFq,5AU76di1oYVnf4tCdaXiXyMboSG5NwBBoPxbgJT2E4PKZfD1B7tHX3yqCuiTV2xnJ3hQKyesX9kshfG9Y7mU9TJL,45MUkXiYVVNNk2Apa4rvFkeYNFNUt6ZPorUF7LSyLdnfweLF274uF9xFT8fAEVJimCdGLSDGn3B7xYjAwMqXgQDV",
+      "outcome": "success",
+      "programError": "ExceedsDailyLimit,ExceedsDailyLimit",
+      "before": {
+        "vaultBalance": "95000000",
+        "merchantBalance": "5000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "4. 5 tokens (within per-payment limit) exceeding the cumulative daily limit",
+      "expected": "ExceedsDailyLimit",
+      "signature": "4DEkyXiuz74eBFbi8Gm921nkCBjNhoskjgkn8p9o5jSghT5MUeHo27mLRaFhEz8CGVPryYgiJzaBBxW8waipBbuJ",
+      "outcome": "rejected",
+      "programError": "ExceedsDailyLimit",
+      "before": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "6. agent rewrites its own policy (unlimited, attacker allowlisted)",
+      "expected": "NotVaultOwner",
+      "signature": "5oJ9sSHBEmbT4Juo4QunJNrhLCR3EfPQbNL9NfnBHCzujiTLbpTSjJbMeVJqMzbReWPPqWkeN8j2PSaP6bLUBGN4",
+      "outcome": "rejected",
+      "programError": "NotVaultOwner",
+      "before": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "7. agent withdraws vault funds to itself",
+      "expected": "NotVaultOwner",
+      "signature": "42B5GSKxC1youeFCFKgZxePJaA48iYdPzqE17h5So1PfitkuosUje2kv6iWs4Q7YHi1zNbmYTcC9YAAfiWrijQry",
+      "outcome": "rejected",
+      "programError": "NotVaultOwner",
+      "before": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "5a. OWNER revokes the agent (confirmed)",
+      "expected": "success",
+      "signature": "45ZXVQtUKFDT7YQEXGYscHWEqVg3QCWnJWBiD7YUftWRuDguKUtEvy6Vu7ziy4BiE3fK7Tj3iyRPwztUKU15cAZ6",
+      "outcome": "success",
+      "programError": null,
+      "before": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    },
+    {
+      "step": "5b. otherwise-valid 1-token payment after confirmed revocation",
+      "expected": "AgentRevoked",
+      "signature": "yffPfH1je1gT226StL8mUFfWXN5NDeZX7YvxKRtuS1syUCxXuu1KAnc3hfUPhWEYv3uL1wekT9Q3DsKB1JHxBsS",
+      "outcome": "rejected",
+      "programError": "AgentRevoked",
+      "before": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "after": {
+        "vaultBalance": "79000000",
+        "merchantBalance": "21000000",
+        "strangerBalance": "0",
+        "agentBalance": "0",
+        "spentInDay": "21000000",
+        "lifetimeSpent": "21000000",
+        "paymentCount": "3",
+        "policyLimits": {
+          "maxPerPayment": "10000000",
+          "dailyLimit": "25000000",
+          "lifetimeLimit": "100000000",
+          "allowlist": [
+            "3GjAhz56crTHNnuG1ThfGaF4BSegRbdxGArSA7Ru5pPi"
+          ]
+        }
+      },
+      "invariantsHeld": true
+    }
+  ],
+  "allInvariantsHeld": true
+}
