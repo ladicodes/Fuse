@@ -12,7 +12,7 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.node },
       parserOptions: {
-        project: ["./tsconfig.check.json", "./packages/program-client/tsconfig.json"],
+        project: ["./tsconfig.check.json", "./packages/program-client/tsconfig.json", "./packages/sdk/tsconfig.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -40,6 +40,11 @@ export default tseslint.config(
       "@typescript-eslint/no-non-null-assertion": "off",
       "@typescript-eslint/restrict-template-expressions": "off",
     },
+  },
+  {
+    // SDK examples are command-line programs: printing results is their purpose.
+    files: ["packages/sdk/examples/**/*.ts"],
+    rules: { "no-console": "off" },
   },
   {
     files: ["eslint.config.js"],

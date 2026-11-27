@@ -11,6 +11,7 @@
     "packages/shared/src/**/*.ts",
     "tests/**/*.ts",
     "scripts/**/*.ts",
+    "packages/sdk/examples/**/*.ts",
     "vitest.config.ts"
   ]
 }

@@ -1,7 +1,7 @@
 {
   "name": "fuse",
   "private": true,
-  "description": "Fuse \u2014 a programmable financial firewall for autonomous AI agents on Solana.",
+  "description": "Fuse — a programmable financial firewall for autonomous AI agents on Solana.",
   "type": "module",
   "engines": {
     "node": ">=24.0.0"
@@ -9,11 +9,12 @@
   "workspaces": [
     "packages/shared",
     "packages/program-client",
+    "packages/sdk",
     "apps/api"
   ],
   "scripts": {
-    "build": "tsc -b packages/shared packages/program-client apps/api",
-    "typecheck": "tsc -b packages/shared packages/program-client && tsc -p tsconfig.check.json",
+    "build": "tsc -b packages/shared packages/program-client packages/sdk apps/api",
+    "typecheck": "tsc -b packages/shared packages/program-client packages/sdk && tsc -p tsconfig.check.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "npm run test:unit && npm run test:db",
@@ -30,7 +31,10 @@
     "test:program": "vitest run --project program",
     "test:program:rust": "cargo test -p fuse --lib",
     "demo:compromised-signer": "tsx --conditions=source scripts/demo-compromised-signer.ts",
-    "test:chain": "vitest run --project chain"
+    "test:chain": "vitest run --project chain",
+    "test:e2e": "vitest run --project e2e",
+    "demo:e2e": "tsx --conditions=source scripts/demo-end-to-end.ts",
+    "test:all": "npm run test:program:rust && npm run test:unit && npm run test:db && npm run test:program && npm run test:chain && npm run test:e2e"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

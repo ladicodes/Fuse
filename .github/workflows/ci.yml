@@ -1,5 +1,7 @@
-# Fuse CI — Part 1 scope (backend foundation).
-# Status: authored but NOT yet executed on GitHub (no push has been authorized). See docs/TEST_RESULTS.md.
+# Fuse CI. Status: authored but NOT yet executed on GitHub (no push has been authorized).
+# Covers lint, typecheck, build, unit and PostgreSQL tests. The Solana jobs (program build with
+# Anchor 1.2 --arch v0, LiteSVM program tests, validator chain/e2e tests) require installing the
+# Agave 3.1.10 + Anchor 1.2.0 toolchain in CI and are run locally for now (docs/TEST_RESULTS.md).
 name: ci
 
 on:
