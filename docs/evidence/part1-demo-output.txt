@@ -1,0 +1,462 @@
+npm notice run @fuse/api@0.1.0 demo:part1
+npm notice run tsx --conditions=source src/scripts/demo-part1.ts
+Fuse Part 1 demonstration against http://127.0.0.1:3000
+
+[01] liveness
+    GET /health -> 200
+    {
+      "data": {
+        "status": "ok",
+        "uptimeSeconds": 0,
+        "version": "0.1.0"
+      }
+    }
+    ✔ health
+
+[02] readiness (DB + migrations)
+    GET /ready -> 200
+    {
+      "data": {
+        "status": "ready",
+        "checks": {
+          "database": "ok",
+          "migrations": "ok"
+        }
+      }
+    }
+    ✔ ready
+
+[03] owner: request sign-in challenge
+    POST /api/v1/auth/wallet/challenge -> 201
+    {
+      "data": {
+        "challengeId": "99138f8d-cfc4-4f57-ae28-664758fac562",
+        "action": "sign_in",
+        "address": "HeB41cPQhqkqi1eAWPc8Jqr52BUWQMBRNvhE8gNZCk5v",
+        "message": "localhost:5173 wants you to sign in with your Solana account:\nHeB41cPQhqkqi1eAWPc8Jqr52BUWQMBRNvhE8gNZCk5v\n\nSign in to Fuse. This signature does not authorize any blockchain transaction and does not grant spending authority.\n\nURI: http://localhost:5173\nVersion: 1\nChain ID: devnet\nNonce: C4WgKaSV1fXGt3yB4966jN1ngig641MaA\nIssued At: 2026-11-27T12:49:54.681Z\nExpiration Time: 2026-11-27T12:54:54.681Z\nRequest ID: 99138f8d-cfc4-4f57-ae28-664758fac562\nResources:\n- urn:fuse:action:sign_in",
+        "nonce": "C4WgKaSV1fXGt3yB4966jN1ngig641MaA",
+        "issuedAt": "2026-11-27T12:49:54.681Z",
+        "expiresAt": "2026-11-27T12:54:54.681Z"
+      }
+    }
+
+[04] owner: verify signature -> session
+    POST /api/v1/auth/wallet/verify -> 200
+    {
+      "data": {
+        "action": "sign_in",
+        "session": {
+          "token": "fuse_sess_[REDACTED]",
+          "tokenType": "Bearer",
+          "expiresAt": "2026-11-28T00:49:54.753Z"
+        },
+        "user": {
+          "id": "46cf4e24-4726-435a-b230-20348639aa09",
+          "displayName": null,
+          "createdAt": "2026-11-27T12:49:54.727Z",
+          "updatedAt": "2026-11-27T12:49:54.727Z"
+        },
+        "isNewUser": true
+      }
+    }
+
+[05] operator: request sign-in challenge
+    POST /api/v1/auth/wallet/challenge -> 201
+    {
+      "data": {
+        "challengeId": "eb00eba0-51f8-488c-a89e-1f718c8a05e4",
+        "action": "sign_in",
+        "address": "AAfpjGisZ8559BhBLSp5xm68dDMKju8gLiK9PHJhj565",
+        "message": "localhost:5173 wants you to sign in with your Solana account:\nAAfpjGisZ8559BhBLSp5xm68dDMKju8gLiK9PHJhj565\n\nSign in to Fuse. This signature does not authorize any blockchain transaction and does not grant spending authority.\n\nURI: http://localhost:5173\nVersion: 1\nChain ID: devnet\nNonce: Q9jWFQosXy3idvuA9Ty9WBAhiCUU3KfGi\nIssued At: 2026-11-27T12:49:54.826Z\nExpiration Time: 2026-11-27T12:54:54.826Z\nRequest ID: eb00eba0-51f8-488c-a89e-1f718c8a05e4\nResources:\n- urn:fuse:action:sign_in",
+        "nonce": "Q9jWFQosXy3idvuA9Ty9WBAhiCUU3KfGi",
+        "issuedAt": "2026-11-27T12:49:54.826Z",
+        "expiresAt": "2026-11-27T12:54:54.826Z"
+      }
+    }
+
+[06] operator: verify signature -> session
+    POST /api/v1/auth/wallet/verify -> 200
+    {
+      "data": {
+        "action": "sign_in",
+        "session": {
+          "token": "fuse_sess_[REDACTED]",
+          "tokenType": "Bearer",
+          "expiresAt": "2026-11-28T00:49:54.848Z"
+        },
+        "user": {
+          "id": "3d598201-4eb1-4dfb-aea6-e61221e0ee07",
+          "displayName": null,
+          "createdAt": "2026-11-27T12:49:54.842Z",
+          "updatedAt": "2026-11-27T12:49:54.842Z"
+        },
+        "isNewUser": true
+      }
+    }
+
+[07] outsider: request sign-in challenge
+    POST /api/v1/auth/wallet/challenge -> 201
+    {
+      "data": {
+        "challengeId": "6e5545c2-fda5-4e03-b7df-c4496fc3d609",
+        "action": "sign_in",
+        "address": "5gJzT9EWTN77mCapEPWwHMbqUUAQcutjNpkXmDJCeYE4",
+        "message": "localhost:5173 wants you to sign in with your Solana account:\n5gJzT9EWTN77mCapEPWwHMbqUUAQcutjNpkXmDJCeYE4\n\nSign in to Fuse. This signature does not authorize any blockchain transaction and does not grant spending authority.\n\nURI: http://localhost:5173\nVersion: 1\nChain ID: devnet\nNonce: PBGMzirpbidaKUonzQbfRs99mnaUcJJ2G\nIssued At: 2026-11-27T12:49:54.853Z\nExpiration Time: 2026-11-27T12:54:54.853Z\nRequest ID: 6e5545c2-fda5-4e03-b7df-c4496fc3d609\nResources:\n- urn:fuse:action:sign_in",
+        "nonce": "PBGMzirpbidaKUonzQbfRs99mnaUcJJ2G",
+        "issuedAt": "2026-11-27T12:49:54.853Z",
+        "expiresAt": "2026-11-27T12:54:54.853Z"
+      }
+    }
+
+[08] outsider: verify signature -> session
+    POST /api/v1/auth/wallet/verify -> 200
+    {
+      "data": {
+        "action": "sign_in",
+        "session": {
+          "token": "fuse_sess_[REDACTED]",
+          "tokenType": "Bearer",
+          "expiresAt": "2026-11-28T00:49:54.870Z"
+        },
+        "user": {
+          "id": "620e700f-0582-4b38-b32d-b5a6ea39282b",
+          "displayName": null,
+          "createdAt": "2026-11-27T12:49:54.861Z",
+          "updatedAt": "2026-11-27T12:49:54.861Z"
+        },
+        "isNewUser": true
+      }
+    }
+
+[09] owner creates organization
+    POST /api/v1/organizations -> 201
+    {
+      "data": {
+        "id": "c1aac96f-1efc-4d92-ae00-02bf108a86b6",
+        "name": "Demo Robotics",
+        "role": "owner",
+        "createdAt": "2026-11-27T12:49:54.880Z",
+        "updatedAt": "2026-11-27T12:49:54.880Z"
+      }
+    }
+
+[10] owner adds operator by verified wallet
+    POST /api/v1/organizations/c1aac96f-1efc-4d92-ae00-02bf108a86b6/members -> 201
+    {
+      "data": {
+        "userId": "3d598201-4eb1-4dfb-aea6-e61221e0ee07",
+        "displayName": null,
+        "primaryWallet": "AAfpjGisZ8559BhBLSp5xm68dDMKju8gLiK9PHJhj565",
+        "role": "operator",
+        "createdAt": "2026-11-27T12:49:54.892Z"
+      }
+    }
+
+[11] operator registers an agent (no on-chain authority)
+    POST /api/v1/agents -> 201
+    {
+      "data": {
+        "id": "1063604a-eb45-4979-b575-a34aabf489cd",
+        "organizationId": "c1aac96f-1efc-4d92-ae00-02bf108a86b6",
+        "name": "research-agent",
+        "description": "Pays for research APIs",
+        "publicKey": null,
+        "publicKeyVerifiedAt": null,
+        "status": "active",
+        "metadata": {
+          "team": "research"
+        },
+        "onChainAuthority": "not_delegated",
+        "createdAt": "2026-11-27T12:49:54.907Z",
+        "updatedAt": "2026-11-27T12:49:54.907Z",
+        "lastObservedAt": null
+      }
+    }
+
+[12] owner starts signer-key association
+    POST /api/v1/agents/1063604a-eb45-4979-b575-a34aabf489cd/signer-key/challenge -> 201
+    {
+      "data": {
+        "challengeId": "76d79084-53a9-4149-ae93-b908c48d6b3f",
+        "action": "associate_agent_key",
+        "address": "HtvYaA8hGc3RtZRQhn8sZmZHQiw9W4c7RM27b7tvmG8M",
+        "message": "localhost:5173 wants you to sign in with your Solana account:\nHtvYaA8hGc3RtZRQhn8sZmZHQiw9W4c7RM27b7tvmG8M\n\nRegister this key as the delegated signer of Fuse agent 1063604a-eb45-4979-b575-a34aabf489cd. This signature does not authorize any blockchain transaction and does not grant spending authority. On-chain authority is granted only by a vault owner.\n\nURI: http://localhost:5173\nVersion: 1\nChain ID: devnet\nNonce: 6Vo2jmC7soSgshArKmd41quXt8naCNm6S\nIssued At: 2026-11-27T12:49:54.922Z\nExpiration Time: 2026-11-27T12:54:54.922Z\nRequest ID: 76d79084-53a9-4149-ae93-b908c48d6b3f\nResources:\n- urn:fuse:action:associate_agent_key\n- urn:fuse:user:46cf4e24-4726-435a-b230-20348639aa09\n- urn:fuse:organization:c1aac96f-1efc-4d92-ae00-02bf108a86b6\n- urn:fuse:agent:1063604a-eb45-4979-b575-a34aabf489cd",
+        "nonce": "6Vo2jmC7soSgshArKmd41quXt8naCNm6S",
+        "issuedAt": "2026-11-27T12:49:54.922Z",
+        "expiresAt": "2026-11-27T12:54:54.922Z"
+      }
+    }
+
+[13] agent key proves possession
+    POST /api/v1/agents/1063604a-eb45-4979-b575-a34aabf489cd/signer-key/verify -> 200
+    {
+      "data": {
+        "id": "1063604a-eb45-4979-b575-a34aabf489cd",
+        "organizationId": "c1aac96f-1efc-4d92-ae00-02bf108a86b6",
+        "name": "research-agent",
+        "description": "Pays for research APIs",
+        "publicKey": "HtvYaA8hGc3RtZRQhn8sZmZHQiw9W4c7RM27b7tvmG8M",
+        "publicKeyVerifiedAt": "2026-11-27T12:49:54.984Z",
+        "status": "active",
+        "metadata": {
+          "team": "research"
+        },
+        "onChainAuthority": "not_delegated",
+        "createdAt": "2026-11-27T12:49:54.907Z",
+        "updatedAt": "2026-11-27T12:49:54.965Z",
+        "lastObservedAt": null
+      }
+    }
+
+[14] owner issues an agent API key (secret shown once)
+    POST /api/v1/agents/1063604a-eb45-4979-b575-a34aabf489cd/api-keys -> 201
+    {
+      "data": {
+        "apiKey": {
+          "id": "4202d60c-efaf-449a-b33f-97e65b480409",
+          "agentId": "1063604a-eb45-4979-b575-a34aabf489cd",
+          "name": "primary",
+          "keyPrefix": "oc6t7kxjdikp",
+          "hint": "fuse_ak_[REDACTED]…",
+          "status": "active",
+          "createdAt": "2026-11-27T12:49:55.097Z",
+          "expiresAt": null,
+          "revokedAt": null,
+          "revocationReason": null,
+          "lastUsedAt": null,
+          "rotatedFromKeyId": null
+        },
+        "secret": "fuse_ak_[REDACTED]"
+      }
+    }
+
+[15] agent authenticates with its key
+    GET /api/v1/agent/me -> 200
+    {
+      "data": {
+        "agent": {
+          "id": "1063604a-eb45-4979-b575-a34aabf489cd",
+          "organizationId": "c1aac96f-1efc-4d92-ae00-02bf108a86b6",
+          "name": "research-agent",
+          "description": "Pays for research APIs",
+          "publicKey": "HtvYaA8hGc3RtZRQhn8sZmZHQiw9W4c7RM27b7tvmG8M",
+          "publicKeyVerifiedAt": "2026-11-27T12:49:54.984Z",
+          "status": "active",
+          "metadata": {
+            "team": "research"
+          },
+          "onChainAuthority": "not_delegated",
+          "createdAt": "2026-11-27T12:49:54.907Z",
+          "updatedAt": "2026-11-27T12:49:54.965Z",
+          "lastObservedAt": "2026-11-27T12:49:55.145Z"
+        },
+        "apiKeyId": "4202d60c-efaf-449a-b33f-97e65b480409"
+      }
+    }
+    ✔ agent key works
+
+[16] agent key cannot issue keys for itself
+    POST /api/v1/agents/1063604a-eb45-4979-b575-a34aabf489cd/api-keys -> 403
+    {
+      "error": {
+        "code": "WRONG_PRINCIPAL_TYPE",
+        "message": "This endpoint requires a user session, not an agent API key",
+        "requestId": "57a0b2c9-d2f5-4603-8878-a15fafd74702"
+      }
+    }
+    ✔ agent principal rejected on admin endpoint
+
+[17] operator cannot issue keys (owner-only)
+    POST /api/v1/agents/1063604a-eb45-4979-b575-a34aabf489cd/api-keys -> 403
+    {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "Your role (operator) does not permit api_keys:issue",
+        "requestId": "ad5f3976-f7af-4f65-9c11-fcaabdfc3715"
+      }
+    }
+    ✔ role enforcement
+
+[18] outsider cannot see the agent
+    GET /api/v1/agents/1063604a-eb45-4979-b575-a34aabf489cd -> 404
+    {
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Agent not found",
+        "requestId": "4372874b-dd44-4266-b30a-7c1729e52353"
+      }
+    }
+    ✔ cross-organization isolation
+
+[19] owner rotates the key (old key revoked immediately)
+    POST /api/v1/agents/1063604a-eb45-4979-b575-a34aabf489cd/api-keys/4202d60c-efaf-449a-b33f-97e65b480409/rotate -> 201
+    {
+      "data": {
+        "apiKey": {
+          "id": "6905e3e3-0365-43dd-91de-d6cbbc4ec43e",
+          "agentId": "1063604a-eb45-4979-b575-a34aabf489cd",
+          "name": "primary",
+          "keyPrefix": "gf395xes8l20",
+          "hint": "fuse_ak_[REDACTED]…",
+          "status": "active",
+          "createdAt": "2026-11-27T12:49:55.254Z",
+          "expiresAt": null,
+          "revokedAt": null,
+          "revocationReason": null,
+          "lastUsedAt": null,
+          "rotatedFromKeyId": "4202d60c-efaf-449a-b33f-97e65b480409"
+        },
+        "secret": "fuse_ak_[REDACTED]",
+        "previous": {
+          "id": "4202d60c-efaf-449a-b33f-97e65b480409",
+          "agentId": "1063604a-eb45-4979-b575-a34aabf489cd",
+          "name": "primary",
+          "keyPrefix": "oc6t7kxjdikp",
+          "hint": "fuse_ak_[REDACTED]…",
+          "status": "revoked",
+          "createdAt": "2026-11-27T12:49:55.097Z",
+          "expiresAt": null,
+          "revokedAt": "2026-11-27T12:49:55.254Z",
+          "revocationReason": "rotated",
+          "lastUsedAt": "2026-11-27T12:49:55.145Z",
+          "rotatedFromKeyId": null
+        }
+      }
+    }
+
+[20] old key after rotation
+    GET /api/v1/agent/me -> 401
+    {
+      "error": {
+        "code": "API_KEY_REVOKED",
+        "message": "API key has been revoked",
+        "requestId": "11f7651b-b06a-4729-9ecd-72e91efaa83e"
+      }
+    }
+    ✔ rotated key rejected
+
+[21] new key after rotation
+    GET /api/v1/agent/me -> 200
+    (response omitted)
+    ✔ successor key works
+
+[22] operator revokes the key (containment)
+    DELETE /api/v1/agents/1063604a-eb45-4979-b575-a34aabf489cd/api-keys/6905e3e3-0365-43dd-91de-d6cbbc4ec43e -> 200
+    {
+      "data": {
+        "id": "6905e3e3-0365-43dd-91de-d6cbbc4ec43e",
+        "agentId": "1063604a-eb45-4979-b575-a34aabf489cd",
+        "name": "primary",
+        "keyPrefix": "gf395xes8l20",
+        "hint": "fuse_ak_[REDACTED]…",
+        "status": "revoked",
+        "createdAt": "2026-11-27T12:49:55.254Z",
+        "expiresAt": null,
+        "revokedAt": "2026-11-27T12:49:55.325Z",
+        "revocationReason": "manual",
+        "lastUsedAt": "2026-11-27T12:49:55.309Z",
+        "rotatedFromKeyId": "4202d60c-efaf-449a-b33f-97e65b480409"
+      }
+    }
+
+[23] revoked key
+    GET /api/v1/agent/me -> 401
+    {
+      "error": {
+        "code": "API_KEY_REVOKED",
+        "message": "API key has been revoked",
+        "requestId": "9eb4422e-6f29-490a-9cf1-11f122845e2e"
+      }
+    }
+    ✔ revoked key rejected
+
+[24] audit trail (latest 5)
+    GET /api/v1/organizations/c1aac96f-1efc-4d92-ae00-02bf108a86b6/audit-events?limit=5 -> 200
+    {
+      "data": [
+        {
+          "id": "d6822d92-b1a9-437b-a8a8-06b6b7baf8c2",
+          "occurredAt": "2026-11-27T12:49:55.323Z",
+          "actorType": "user",
+          "actorId": "3d598201-4eb1-4dfb-aea6-e61221e0ee07",
+          "action": "api_key.revoked",
+          "resourceType": "api_key",
+          "resourceId": "6905e3e3-0365-43dd-91de-d6cbbc4ec43e",
+          "outcome": "success",
+          "requestId": "de57a896-12a7-4455-a1f6-a56fac1cd32a",
+          "metadata": {
+            "agentId": "1063604a-eb45-4979-b575-a34aabf489cd",
+            "keyPrefix": "gf395xes8l20"
+          }
+        },
+        {
+          "id": "c5902fdb-7678-42c9-b125-9fc1b983f43d",
+          "occurredAt": "2026-11-27T12:49:55.250Z",
+          "actorType": "user",
+          "actorId": "46cf4e24-4726-435a-b230-20348639aa09",
+          "action": "api_key.rotated",
+          "resourceType": "api_key",
+          "resourceId": "4202d60c-efaf-449a-b33f-97e65b480409",
+          "outcome": "success",
+          "requestId": "e5457c11-9351-4dee-af6e-603b71968a60",
+          "metadata": {
+            "agentId": "1063604a-eb45-4979-b575-a34aabf489cd",
+            "newKeyId": "6905e3e3-0365-43dd-91de-d6cbbc4ec43e",
+            "newKeyPrefix": "gf395xes8l20",
+            "previousKeyPrefix": "oc6t7kxjdikp",
+            "gracePeriodSeconds": 0
+          }
+        },
+        {
+          "id": "7d740f1a-8c66-403d-91d8-4308105481de",
+          "occurredAt": "2026-11-27T12:49:55.091Z",
+          "actorType": "user",
+          "actorId": "46cf4e24-4726-435a-b230-20348639aa09",
+          "action": "api_key.created",
+          "resourceType": "api_key",
+          "resourceId": "4202d60c-efaf-449a-b33f-97e65b480409",
+          "outcome": "success",
+          "requestId": "0f4f02a7-d9e2-4795-b8b0-fc435c00d183",
+          "metadata": {
+            "agentId": "1063604a-eb45-4979-b575-a34aabf489cd",
+            "expiresAt": null,
+            "keyPrefix": "oc6t7kxjdikp"
+          }
+        },
+        {
+          "id": "bf48829c-6812-4546-bb75-8f03bd07a09a",
+          "occurredAt": "2026-11-27T12:49:54.965Z",
+          "actorType": "user",
+          "actorId": "46cf4e24-4726-435a-b230-20348639aa09",
+          "action": "agent.signer_key_bound",
+          "resourceType": "agent",
+          "resourceId": "1063604a-eb45-4979-b575-a34aabf489cd",
+          "outcome": "success",
+          "requestId": "47dfe8d6-b30b-4586-bcda-64cc29d6dc18",
+          "metadata": {
+            "publicKey": "HtvYaA8hGc3RtZRQhn8sZmZHQiw9W4c7RM27b7tvmG8M",
+            "previousPublicKey": null
+          }
+        },
+        {
+          "id": "63d8089b-3622-479a-a13d-f87319a498e7",
+          "occurredAt": "2026-11-27T12:49:54.907Z",
+          "actorType": "user",
+          "actorId": "3d598201-4eb1-4dfb-aea6-e61221e0ee07",
+          "action": "agent.created",
+          "resourceType": "agent",
+          "resourceId": "1063604a-eb45-4979-b575-a34aabf489cd",
+          "outcome": "success",
+          "requestId": "82419b39-ea5b-442e-86df-b9f307b964e4",
+          "metadata": {
+            "name": "research-agent"
+          }
+        }
+      ],
+      "meta": {
+        "nextCursor": "eyJ0IjoiMjAyNi0xMS0yN1QxMjo0OTo1NC45MDdaIiwiaWQiOiI2M2Q4MDg5Yi0zNjIyLTQ3OWEtYTEzZC1mODczMTlhNDk4ZTcifQ",
+        "limit": 5
+      }
+    }
+
+Part 1 demonstration completed: all expectations met.

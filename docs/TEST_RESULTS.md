@@ -1,0 +1,67 @@
+# Fuse — Test Results
+
+All results below were produced by actually running the commands on the development machine
+(macOS, Node 24.19.0, PostgreSQL 16.15 local). Nothing is estimated.
+
+## Part 1 — final regression run (2026-11-27)
+
+| Suite | Class | Command | Passed | Failed | Skipped | Result |
+|---|---|---|---|---|---|---|
+| Lint | static | `npm run lint` | — | 0 errors | — | PASS |
+| Type check (src + tests + shared) | static | `npm run typecheck` | — | 0 errors | — | PASS |
+| Backend build | build | `npm run build` | — | 0 errors | — | PASS |
+| Unit + HTTP (no database) | unit; HTTP with real DB outage | `npm run test:unit` | 80 | 0 | 0 | PASS |
+| Database integration | real PostgreSQL 16 | `npm run test:db` | 81 | 0 | 0 | PASS |
+| **Total automated tests** | | `npm test` | **161** | **0** | **0** | PASS (run twice, identical) |
+| Migration verification (fresh DB, then re-run) | real PostgreSQL | `DATABASE_URL=…/fuse_migration_check npm run db:migrate` | 2 applied; re-run 0 applied | — | — | PASS |
+| Live server demonstration | real HTTP server + real PostgreSQL | `FUSE_API_URL=http://127.0.0.1:3000 npm run demo:part1 -w @fuse/api` | 10/10 expectations | 0 | — | PASS — output in `evidence/part1-demo-output.txt` |
+| Dev seed | real services + PostgreSQL | `npm run db:seed` | — | — | — | PASS |
+| Server log credential scan after demo | live | `grep` for full credential patterns in server log | 0 matches | — | — | PASS |
+| Actual Solana execution | — | — | — | — | — | N/A in Part 1 (no on-chain code yet) |
+| Live external integrations | — | — | — | — | — | N/A in Part 1 |
+| Mocked tests | — | — | 0 | — | — | None exist |
+| CI workflow (`.github/workflows/ci.yml`) | — | — | — | — | — | **Not executed** (push not authorized) |
+
+### Per-file breakdown
+
+| File | Class | Tests |
+|---|---|---|
+| packages/shared/src/amounts.test.ts | unit | 15 |
+| apps/api/tests/unit/config.test.ts | unit | 23 |
+| apps/api/tests/unit/credentials.test.ts | unit | 12 |
+| apps/api/tests/unit/http-foundation.test.ts | HTTP, no DB (real outage) | 16 |
+| apps/api/tests/unit/permissions.test.ts | unit | 2 |
+| apps/api/tests/unit/redact.test.ts | unit | 5 |
+| apps/api/tests/unit/wallet-signature.test.ts | unit (real Ed25519) | 7 |
+| apps/api/tests/integration/migrations.test.ts | real PostgreSQL | 5 |
+| apps/api/tests/integration/constraints.test.ts | real PostgreSQL (raw SQL) | 11 |
+| apps/api/tests/integration/auth.test.ts | real PostgreSQL + real Ed25519 | 23 |
+| apps/api/tests/integration/organizations.test.ts | real PostgreSQL | 11 |
+| apps/api/tests/integration/agents.test.ts | real PostgreSQL + real Ed25519 | 14 |
+| apps/api/tests/integration/api-keys.test.ts | real PostgreSQL | 16 |
+| apps/api/tests/integration/secret-redaction.test.ts | real PostgreSQL + log capture | 1 |
+
+Durations: unit ≈ 0.8 s, db ≈ 3.7 s (7 files in parallel, each on its own cloned database).
+
+### Mutation checks (do the tests detect real regressions?)
+
+Each security-critical line was temporarily broken, the relevant suite run, and the code restored.
+
+| Mutation | Suite | Result |
+|---|---|---|
+| Challenge consumption no longer requires `consumed_at IS NULL` (replay allowed) | auth.test.ts | 3 tests failed — detected |
+| Challenge expiry check disabled | auth.test.ts | 2 tests failed — detected |
+| API key digest mismatch ignored | api-keys.test.ts | 1 test failed — detected |
+| Role permission check disabled | organizations + agents + api-keys | 5 tests failed — detected |
+
+### Issues found and fixed during Part 1 verification
+
+| # | Found by | Issue | Fix | Regression coverage |
+|---|---|---|---|---|
+| 1 | Live server smoke test | Process crash on first request: pino runs `formatters.log` before serializers; deep redaction copied the Fastify Request into a plain object, dropping the `url` getter, and the serializer threw | Redaction leaves class instances to dedicated serializers; serializers made non-throwing | `redact.test.ts` (class instances), every HTTP test with logging enabled |
+| 2 | Self-review | A client attaching a stale/revoked session token to sign-in requests got `SESSION_EXPIRED` and could not sign in again | Sign-in never evaluates credentials; `link_wallet` authenticates on demand | `auth.test.ts` stale-token regression |
+| 3 | Unit test | Config errors reported list entries as `CORS_ALLOWED_ORIGINS.0` | Variable name reported; entry index moved into message | `config.test.ts` |
+| 4 | Self-review | API-key prefix retry after a unique violation would have run in an aborted transaction | Each insert attempt runs in a SAVEPOINT | covered indirectly (collision not reproducible) |
+| 5 | Self-review | `<> NULL` comparison in a key-availability query would never match | Explicit `ne()` branch | agents disjointness/conflict tests |
+| 6 | Lint | `CryptoKey`/`CryptoKeyPair` types from `@solana/keys` silently resolved to `any` (hidden by `skipLibCheck`) | Global type aliases to Node's `webcrypto` types | typecheck + lint now strict on those call sites |
+| 7 | Review | `updated_at` trigger would bump on every activity heartbeat | Trigger ignores `last_observed_at` / `last_used_at`-only changes | `constraints.test.ts` trigger test |
