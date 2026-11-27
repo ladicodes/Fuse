@@ -1,0 +1,249 @@
+import {
+  AGENT_POLICY_DISCRIMINATOR,
+  type AgentPolicy,
+  AgentStatus,
+  decodeAgentPolicy,
+  decodePaymentReceipt,
+  decodeVault,
+  type PaymentReceipt,
+  RecipientMode,
+  type Vault,
+  VAULT_DISCRIMINATOR,
+  VaultStatus,
+} from "@fuse/program-client";
+import { decodeToken, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import {
+  type Address,
+  address,
+  type Base64EncodedWireTransaction,
+  type Commitment,
+  createSolanaRpc,
+  type EncodedAccount,
+  fetchEncodedAccount,
+
+  type Signature,
+  type SolanaRpcApi,
+  type ReadonlyUint8Array,
+  type Rpc,
+} from "@solana/kit";
+import { fetchSysvarClock } from "@solana/sysvars";
+import type { AppConfig } from "../config/env.js";
+import { type Allowance, computeAllowance, type PolicyCounters } from "./allowance.js";
+
+export interface VaultState {
+  address: Address;
+  owner: Address;
+  vaultId: bigint;
+  mint: Address;
+  tokenAccount: Address;
+  status: "active" | "paused";
+  delegationCount: number;
+  createdAt: bigint;
+}
+
+export interface PolicyState extends PolicyCounters {
+  address: Address;
+  vault: Address;
+  agent: Address;
+  mint: Address;
+  policyVersion: number;
+  paymentCount: bigint;
+  lastPaymentAt: bigint;
+  createdAt: bigint;
+  updatedAt: bigint;
+  revokedAt: bigint;
+}
+
+export interface ChainObservation<T> {
+  value: T;
+  /** Slot of the RPC context the value was read at (for snapshots and staleness). */
+  slot: bigint;
+}
+
+export function toVaultState(vault: Address, v: Vault): VaultState {
+  return {
+    address: vault,
+    owner: v.owner,
+    vaultId: v.vaultId,
+    mint: v.mint,
+    tokenAccount: v.tokenAccount,
+    status: v.status === VaultStatus.Active ? "active" : "paused",
+    delegationCount: v.delegationCount,
+    createdAt: v.createdAt,
+  };
+}
+
+export function toPolicyState(policy: Address, p: AgentPolicy): PolicyState {
+  return {
+    address: policy,
+    vault: p.vault,
+    agent: p.agent,
+    mint: p.mint,
+    status: p.status === AgentStatus.Active ? "active" : p.status === AgentStatus.Paused ? "paused" : "revoked",
+    operations: p.operations,
+    policyVersion: p.policyVersion,
+    maxPerPayment: p.maxPerPayment,
+    dailyLimit: p.dailyLimit,
+    lifetimeLimit: p.lifetimeLimit,
+    validFrom: p.validFrom,
+    validUntil: p.validUntil,
+    recipientMode: p.recipientMode === RecipientMode.Allowlist ? "allowlist" : "unrestricted",
+    allowlist: [...p.allowlist],
+    dayIndex: p.dayIndex,
+    spentInDay: p.spentInDay,
+    lifetimeSpent: p.lifetimeSpent,
+    paymentCount: p.paymentCount,
+    lastPaymentAt: p.lastPaymentAt,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+    revokedAt: p.revokedAt,
+  };
+}
+
+/** Raised when the RPC cannot be reached or times out. Never conflated with on-chain results. */
+export class RpcUnavailableError extends Error {
+  public constructor(operation: string, cause: unknown) {
+    super(`Solana RPC unavailable during ${operation}`, { cause });
+    this.name = "RpcUnavailableError";
+  }
+}
+
+/**
+ * Typed, read-mostly access to authoritative on-chain state. Cached database rows never
+ * override these reads (spec §2.6). Every RPC call carries a timeout; failures surface as
+ * RpcUnavailableError so callers can distinguish "unknown" from "rejected".
+ */
+export class FuseChain {
+  public readonly rpc: Rpc<SolanaRpcApi>;
+  public readonly programAddress: Address;
+  public readonly commitment: Commitment;
+  private readonly timeoutMs: number;
+
+  public constructor(config: Pick<AppConfig, "solana">, rpc?: Rpc<SolanaRpcApi>) {
+    this.rpc = rpc ?? createSolanaRpc(config.solana.rpcUrl);
+    this.programAddress = address(config.solana.programId);
+    this.commitment = config.solana.commitment;
+    this.timeoutMs = config.solana.rpcTimeoutMs;
+  }
+
+  private signal(): AbortSignal {
+    return AbortSignal.timeout(this.timeoutMs);
+  }
+
+  private async call<T>(operation: string, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (error) {
+      throw new RpcUnavailableError(operation, error);
+    }
+  }
+
+  /**
+   * Fetches raw account bytes (RPC failures -> RpcUnavailableError) and returns them only if the
+   * account exists, is owned by `owner` and starts with `discriminator`. Anything else is "not
+   * that kind of account" (null) — never a decode exception and never an RPC outage.
+   */
+  private async typedAccount(address: Address, owner: Address, discriminator: ReadonlyUint8Array | null, operation: string): Promise<EncodedAccount | null> {
+    const account = await this.call(operation, () => fetchEncodedAccount(this.rpc, address, { commitment: this.commitment, abortSignal: this.signal() }));
+    if (!account.exists || account.programAddress !== owner) return null;
+    if (discriminator !== null) {
+      if (account.data.length < discriminator.length) return null;
+      for (let i = 0; i < discriminator.length; i += 1) {
+        if (account.data[i] !== discriminator[i]) return null;
+      }
+    }
+    return account;
+  }
+
+  public async getVault(vault: Address): Promise<VaultState | null> {
+    const account = await this.typedAccount(vault, this.programAddress, VAULT_DISCRIMINATOR, "getVault");
+    if (account === null) return null;
+    try {
+      return toVaultState(vault, decodeVault(account).data);
+    } catch {
+      return null;
+    }
+  }
+
+  public async getPolicy(policy: Address): Promise<PolicyState | null> {
+    const account = await this.typedAccount(policy, this.programAddress, AGENT_POLICY_DISCRIMINATOR, "getPolicy");
+    if (account === null) return null;
+    try {
+      return toPolicyState(policy, decodeAgentPolicy(account).data);
+    } catch {
+      return null;
+    }
+  }
+
+  public async getReceipt(receipt: Address): Promise<PaymentReceipt | null> {
+    const account = await this.call("getReceipt", () =>
+      fetchEncodedAccount(this.rpc, receipt, { commitment: this.commitment, abortSignal: this.signal() }),
+    );
+    if (!account.exists) return null;
+    return decodePaymentReceipt(account, this.programAddress);
+  }
+
+  /** Token balance and authority of a classic SPL token account, or null if it is not one. */
+  public async getTokenAccount(tokenAccount: Address): Promise<{ amount: bigint; owner: Address; mint: Address } | null> {
+    const account = await this.typedAccount(tokenAccount, TOKEN_PROGRAM_ADDRESS, null, "getTokenAccount");
+    // 165 bytes = SPL token account (mints are 82 bytes and multisigs 355 under the same owner).
+    if (account === null || account.data.length !== 165) return null;
+    try {
+      const { data } = decodeToken(account);
+      return { amount: data.amount, owner: data.owner, mint: data.mint };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Cluster time from the Clock sysvar — the same clock the program uses. */
+  public async getClockUnixTimestamp(): Promise<bigint> {
+    const clock = await this.call("getClock", () => fetchSysvarClock(this.rpc, { commitment: this.commitment, abortSignal: this.signal() }));
+    return clock.unixTimestamp;
+  }
+
+  public async getAllowance(policy: PolicyState, vault: VaultState): Promise<Allowance> {
+    return computeAllowance(policy, vault.status, await this.getClockUnixTimestamp());
+  }
+
+  public async getLatestBlockhash(): Promise<{ blockhash: string; lastValidBlockHeight: bigint }> {
+    const { value } = await this.call("getLatestBlockhash", () =>
+      this.rpc.getLatestBlockhash({ commitment: this.commitment }).send({ abortSignal: this.signal() }),
+    );
+    return { blockhash: value.blockhash, lastValidBlockHeight: value.lastValidBlockHeight };
+  }
+
+  public async getBlockHeight(): Promise<bigint> {
+    return this.call("getBlockHeight", () => this.rpc.getBlockHeight({ commitment: this.commitment }).send({ abortSignal: this.signal() }));
+  }
+
+  public async getSlot(): Promise<bigint> {
+    return this.call("getSlot", () => this.rpc.getSlot({ commitment: this.commitment }).send({ abortSignal: this.signal() }));
+  }
+
+  /** Simulation is advisory only (spec §3.3): the program re-checks everything at execution. */
+  public async simulate(wire: Base64EncodedWireTransaction) {
+    const { value } = await this.call("simulateTransaction", () =>
+      this.rpc
+        .simulateTransaction(wire, { encoding: "base64", commitment: this.commitment, sigVerify: true, replaceRecentBlockhash: false })
+        .send({ abortSignal: this.signal() }),
+    );
+    return value;
+  }
+
+  /** Broadcasts without RPC-side retries (`maxRetries: 0`): retry policy is owned by Fuse. */
+  public async sendRaw(wire: Base64EncodedWireTransaction): Promise<Signature> {
+    return this.call("sendTransaction", () =>
+      this.rpc
+        .sendTransaction(wire, { encoding: "base64", skipPreflight: true, maxRetries: 0n, preflightCommitment: this.commitment })
+        .send({ abortSignal: this.signal() }),
+    );
+  }
+
+  public async getSignatureStatus(signature: Signature) {
+    const { value } = await this.call("getSignatureStatuses", () =>
+      this.rpc.getSignatureStatuses([signature], { searchTransactionHistory: true }).send({ abortSignal: this.signal() }),
+    );
+    return value[0] ?? null;
+  }
+}

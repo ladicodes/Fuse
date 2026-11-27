@@ -1,3 +1,5 @@
+import { FUSE_PROGRAM_ADDRESS } from "@fuse/program-client";
+import { isAddress } from "@solana/addresses";
 import { z } from "zod";
 
 /**
@@ -55,6 +57,14 @@ const envSchema = z
       ),
     AUTH_URI: z.url(),
     SOLANA_CLUSTER: z.enum(["mainnet", "devnet", "testnet", "localnet"]).default("devnet"),
+    SOLANA_RPC_URL: z.url().default("http://127.0.0.1:8899"),
+    FUSE_PROGRAM_ID: z
+      .string()
+      .refine((value) => isAddress(value), "must be a base58 Solana address")
+      .default(FUSE_PROGRAM_ADDRESS),
+    /** Commitment at which Fuse reports an on-chain change as effective (D-027). */
+    SOLANA_COMMITMENT: z.enum(["confirmed", "finalized"]).default("confirmed"),
+    SOLANA_RPC_TIMEOUT_MS: positiveInt(500, 120_000).default(10_000),
 
     SESSION_TOKEN_PEPPER: secret,
     API_KEY_PEPPER: secret,
@@ -86,6 +96,10 @@ const envSchema = z
         path: ["API_KEY_PEPPER"],
         message: "must differ from SESSION_TOKEN_PEPPER (independent keys per credential type)",
       });
+    }
+    if (env.SOLANA_CLUSTER === "mainnet") {
+      // Mainnet use is not authorized for this project (no external audit). Refuse to start.
+      ctx.addIssue({ code: "custom", path: ["SOLANA_CLUSTER"], message: "mainnet is not supported by this build" });
     }
     if (env.NODE_ENV === "production") {
       productionChecks(env, ctx);
@@ -126,6 +140,13 @@ export interface AppConfig {
     walletChallengeTtlSeconds: number;
   };
   apiKeys: { pepper: string; maxActivePerAgent: number };
+  solana: {
+    cluster: RawEnv["SOLANA_CLUSTER"];
+    rpcUrl: string;
+    programId: string;
+    commitment: RawEnv["SOLANA_COMMITMENT"];
+    rpcTimeoutMs: number;
+  };
   cors: { allowedOrigins: string[] };
   rateLimit: { max: number; windowMs: number; authMax: number };
   docs: { enabled: boolean };
@@ -178,6 +199,13 @@ export function loadConfig(source: NodeJS.ProcessEnv | Record<string, string | u
       walletChallengeTtlSeconds: env.WALLET_CHALLENGE_TTL_SECONDS,
     },
     apiKeys: { pepper: env.API_KEY_PEPPER, maxActivePerAgent: env.API_KEY_MAX_ACTIVE_PER_AGENT },
+    solana: {
+      cluster: env.SOLANA_CLUSTER,
+      rpcUrl: env.SOLANA_RPC_URL,
+      programId: env.FUSE_PROGRAM_ID,
+      commitment: env.SOLANA_COMMITMENT,
+      rpcTimeoutMs: env.SOLANA_RPC_TIMEOUT_MS,
+    },
     cors: { allowedOrigins: env.CORS_ALLOWED_ORIGINS },
     rateLimit: { max: env.RATE_LIMIT_MAX, windowMs: env.RATE_LIMIT_WINDOW_MS, authMax: env.AUTH_RATE_LIMIT_MAX },
     docs: { enabled: env.API_DOCS_ENABLED ?? env.NODE_ENV !== "production" },
