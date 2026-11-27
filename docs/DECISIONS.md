@@ -30,6 +30,12 @@ that stage is authorized). Changes to accepted decisions require a new entry.
 | D-023 | Agent signer is fee payer and receipt rent payer; backend holds no hot key | Accepted (P2/P3) |
 | D-024 | Chain reads verify owner + discriminator before decoding; only RPC failures raise RpcUnavailableError | Accepted (P2) |
 | D-025 | Mainnet refused by configuration | Accepted (P2) |
+| D-026 | Two-phase signing: verify signatures against stored message bytes | Accepted (P3) |
+| D-027 | Confirmation = observed status at required commitment + matching receipt; expiry by finalized height | Accepted (P3) |
+| D-028 | Persist signed bytes before broadcast; only identical bytes re-broadcast | Accepted (P3) |
+| D-029 | Security-analysis seam is a pass-through until Part 4 | Accepted (P3) |
+| D-030 | All chain reads before persistence in prepare (outage ⇒ 503, nothing stored) | Accepted (P3) |
+| D-031 | Signer and policy PDA frozen on the payment request | Accepted (P3, fix F3-01) |
 
 ### D-001 Modular monolith
 Spec §5 prefers a modular monolith without Redis/Kafka/K8s. npm workspaces (npm 12 is installed;
@@ -165,6 +171,14 @@ was a fix for internal finding F2-01 (type confusion reported as RPC outage).
 
 ### D-025 No mainnet
 `SOLANA_CLUSTER=mainnet` fails configuration validation in every environment.
+
+### D-026 – D-031 (Part 3)
+Normative detail in docs/TRANSACTIONS.md. Rationale in brief: clients must not be able to alter what
+was validated (D-026); a transaction outcome is a fact observed on-chain, never inferred, and a
+blockhash is only dead when no fork can include it (D-027); a crash at any point must leave enough
+persisted state to finish without paying twice (D-028); Part 3 must not claim AI analysis (D-029);
+partial state after an RPC failure would force cleanup and invite double processing (D-030); a key
+rebinding must not strand in-flight payments (D-031).
 
 ## Environment versions recorded at Part 1
 

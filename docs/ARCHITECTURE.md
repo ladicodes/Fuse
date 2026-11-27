@@ -220,7 +220,7 @@ not closable in the MVP, so close-and-recreate cannot reset `lifetime_spent` or 
 `payment_id`. Re-authorizing an agent requires a new signer key (new policy PDA). Rationale and
 the alternative (monotonic nonce) are in D-014.
 
-## 8. Transaction lifecycle [Planned: Part 3]
+## 8. Transaction lifecycle [Implemented: Part 3 — normative spec in TRANSACTIONS.md]
 
 States: `REQUESTED → VALIDATING → (BLOCKED | AWAITING_SIGNATURE) → SUBMITTED → (CONFIRMED | FAILED | EXPIRED | UNKNOWN)`;
 `UNKNOWN → (CONFIRMED | FAILED | EXPIRED)` only via reconciliation.
@@ -239,7 +239,7 @@ mint, amount, payment_id, program id) and only co-signs/submits a message whose 
 instructions match it exactly (no extra instructions, no substituted accounts). Simulation is
 advisory; the program decides. `payment_id = SHA-256("fuse:payment:v1" ‖ agent_id ‖ idempotency_key)`.
 
-## 9. SDK interface [Planned: Part 3]
+## 9. SDK interface [Implemented: Part 3 — packages/sdk; signer interface is `{ publicKey, signMessage }`]
 
 ```ts
 interface FuseSigner { publicKey: string; signMessage(message: Uint8Array): Promise<Uint8Array> } // external/KMS

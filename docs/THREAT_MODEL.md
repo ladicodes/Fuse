@@ -105,7 +105,7 @@ cannot touch counters; terminal revocation; no closure of policies/receipts; no 
 only SPL Token classic. Every adversarial case in spec §2.7 gets an actual-execution test that
 asserts balances and counters unchanged on rejection.
 
-### 5.5 Transaction orchestration [P3 — planned]
+### 5.5 Transaction orchestration [P3 — implemented; see TRANSACTIONS.md and PART_3_REPORT §3]
 
 Intent hash binding and decoded-message validation (no substituted amount, recipient, mint,
 accounts or extra instructions); idempotency keys unique per agent; no blind retries of UNKNOWN;

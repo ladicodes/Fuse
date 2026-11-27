@@ -91,3 +91,26 @@ removed → 4. All detected. Genuine program rebuilt afterwards (IDL byte-identi
 Issues found and fixed in Part 2: F2-01 type confusion in chain reads (High), F2-02 bigint error
 index not parsed (Medium), F2-03 harness relying on signature dedup (test integrity) — each with a
 regression test. Toolchain issue found and resolved: Anchor 1.2 defaults to SBPF v3 (D-019).
+
+## Part 3 and final cumulative verification (2026-11-27)
+
+Full detail: `docs/evidence/PART_3_REPORT.md` §4 and `PARTS_2_3_INTEGRATION_REPORT.md` §5.
+
+| Suite | Class | Command | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| Lint / typecheck / build / program build + IDL cmp | static/build | `npm run lint` · `npm run typecheck` · `npm run build` · `npm run program:build` | — | 0 | — |
+| Rust policy units | unit (host) | `npm run test:program:rust` | 9 | 0 | 0 |
+| Unit / HTTP | unit | `npm run test:unit` | 89 | 0 | 0 |
+| Database integration | real PostgreSQL 16 | `npm run test:db` | 85 | 0 | 0 |
+| Program | actual SVM (LiteSVM) | `npm run test:program` | 52 | 0 | 0 |
+| Chain client | actual Solana over RPC | `npm run test:chain` | 5 | 0 | 0 |
+| End-to-end | actual Solana + PostgreSQL + HTTP + SDK (RPC faults simulated by proxy where labelled) | `npm run test:e2e` | 31 | 0 | 0 |
+| Migrations (fresh, then re-run) | real PostgreSQL | `npm run db:migrate` ×2 | 6 / 0 applied | — | — |
+| Combined demonstration | actual Solana + DB + API + SDK | `npm run demo:e2e` | 16/16 steps | 0 | — |
+| Compromised-signer demonstration | actual Solana | `npm run demo:compromised-signer` | 11/11 | 0 | — |
+
+**Total: 271 passed, 0 failed, 0 skipped.** Mocked tests: none. Devnet/live external: not performed.
+
+Issues found and fixed in Part 3: F3-01 in-flight signer rebinding left payments unresolvable
+(Medium; regression test proven to fail without the fix); F3-02 attempt constraint rejected
+unsigned expiry → 500 (Medium; found by the real-expiry e2e test; DB regression test).

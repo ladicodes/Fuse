@@ -12,7 +12,9 @@
 | HTTP (no database) | In-process Fastify via `inject`; where a dependency is involved the outage is **real** (unroutable DB URL), never a mock | ✓ |
 | Real database integration | Real PostgreSQL 16; per-file isolated databases | ✓ |
 | Live server demonstration | Real HTTP server + real PostgreSQL, scripted (`demo:part1`) | ✓ |
-| Actual Solana execution | Program executed by a real SVM (validator or LiteSVM) | from Part 2 |
+| Actual Solana execution | Program executed by a real SVM: LiteSVM (`program`), solana-test-validator over RPC (`chain`, `e2e`) | ✓ (Parts 2–3) |
+| End-to-end | Real HTTP API + real PostgreSQL + real validator + SDK (`e2e`) | ✓ (Part 3) |
+| Simulated RPC faults | Transport faults injected by `tests/e2e/rpc-proxy.ts` in front of the REAL validator; labelled in test names | ✓ (Part 3) |
 | Live external integration | Real third-party services (AI provider, Firecrawl, devnet) | from Part 4/5, only with credentials |
 | Mocked | Explicitly labelled; never used to claim integration | none in Part 1 |
 
@@ -59,7 +61,8 @@ npm run typecheck     # tsc --noEmit over src + tests + shared
 npm run build         # tsc -b (shared, api)
 npm run test:unit     # unit + HTTP (no database)
 npm run test:db       # real PostgreSQL integration
-npm test              # both
+npm test              # unit + db
+npm run test:all      # rust, unit, db, program (LiteSVM), chain (validator), e2e
 npm run db:migrate    # apply migrations to DATABASE_URL
 npm run demo:part1 -w @fuse/api   # against a running server (FUSE_API_URL)
 ```

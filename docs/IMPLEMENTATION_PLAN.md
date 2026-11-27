@@ -8,10 +8,10 @@ a mandatory approval gate; no stage starts without explicit written approval rec
 
 | Stage | Name | Status |
 |---|---|---|
-| 1 | Architecture and Backend Foundation | **Implemented — awaiting review** |
-| 2 | Solana Vault and Financial Policy Engine | Not started (requires approval) |
-| 3 | Transaction Infrastructure and Developer SDK | Not started |
-| 4 | AI Security Engine, Incidents and Dashboard APIs | Not started |
+| 1 | Architecture and Backend Foundation | **Approved** |
+| 2 | Solana Vault and Financial Policy Engine | **Implemented — internal gate passed; awaiting review** |
+| 3 | Transaction Infrastructure and Developer SDK | **Implemented — awaiting review** |
+| 4 | AI Security Engine, Incidents and Dashboard APIs | Not started — **not authorized** |
 | 5 | Integration, Security Audit and Final Verification | Not started |
 
 ## Part 1 — delivered scope

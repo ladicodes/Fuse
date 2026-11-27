@@ -6,13 +6,13 @@
 
 | Field | Value |
 |---|---|
-| Current stage | Part 3 — Transaction Infrastructure and Developer SDK (in progress) |
-| Current stage state | Part 2 complete; internal verification gate PASSED (docs/evidence/PART_2_REPORT.md); Part 3 in progress |
-| Completed stages | Part 1; Part 2 (internal gate passed; not yet independently reviewed) |
-| Approved stages | **Part 1** (approved 2026-11-27) |
-| Pending stages | Part 2, Part 3 (both authorized), Part 4, Part 5 (not authorized) |
-| Next authorized action | Implement Part 2; if its internal verification gate passes, proceed to Part 3. **Part 4 is NOT authorized.** |
-| Git | Local repo initialized during Part 1. Branch `feat/part-1-foundation`; Part 1 implementation commit `0c7a525`. No remote; nothing pushed; `main` has no commits |
+| Current stage | Parts 2 and 3 — implementation finished |
+| Current stage state | Parts 2 and 3 complete and internally verified; awaiting independent review |
+| Completed stages | Part 1; Part 2 (internal gate passed); Part 3 |
+| Approved stages | **Part 1** only (Parts 2–3 were authorized to be implemented, not yet approved) |
+| Pending stages | Part 4, Part 5 (**not authorized**) |
+| Next authorized action | **None.** Wait for independent review of Parts 2–3 and explicit approval. Part 4 must not be started. |
+| Git | Branch `feat/parts-2-3-protocol` (from `feat/part-1-foundation`). Commits: `0dd756e` approval record, `23c9cdc` program + client, `90fd083` Part 2 foundation/report, `de2ce8a` Part 3. No remote; nothing pushed; nothing merged; no deployment. |
 
 ## Approval log
 
@@ -20,6 +20,14 @@
 |---|---|---|---|
 | 2026-11-27 | Part 1 | **Approved** after independent report-level review. All Part 1 decisions approved (native wallet auth D-004, TypeScript 6.0.3 D-002, signer-key proof of possession D-008, terminal revocation and fixed UTC-day windows D-014/D-017). Receipt-PDA replay protection (D-014) approved subject to secure replay protection and account lifecycle management. | Claude (per user instruction) |
 | 2026-11-27 | Parts 2 and 3 | **Authorized** together: complete Part 2, pass an internal verification gate (report in `docs/evidence/PART_2_REPORT.md`), then proceed automatically to Part 3 only if every mandatory Part 2 criterion is met. Stop on critical issues, failing mandatory tests or blockers to actual Solana execution. Part 4 must not be started. | Claude (per user instruction) |
+
+## Implemented functionality (Part 3)
+
+- Owner-signed vault/policy administration via prepared admin transactions (effective only once confirmed); live vault/balance/policy/allowance reads.
+- Agent payments: validate, prepare (idempotent, intent-bound, advisory simulation), external signature, submit (persist-before-broadcast), on-demand and background reconciliation (finalized-height expiry, receipt verification), audit events.
+- Migrations 0004/0005: admin_transactions, transaction_requests/attempts, append-only transaction_confirmations.
+- `@fuse/sdk` with pre-sign intent verification and five executable examples; `docs/TRANSACTIONS.md`; API contract + OpenAPI (43 paths).
+- Reports: `docs/evidence/PART_2_REPORT.md`, `PART_3_REPORT.md`, `PARTS_2_3_INTEGRATION_REPORT.md`.
 
 ## Implemented functionality (Part 2)
 
@@ -49,8 +57,9 @@
 
 ## Test results (summary)
 
-161 automated tests: 80 unit/HTTP (no DB) + 81 real PostgreSQL — 161 passed, 0 failed, 0 skipped.
-Lint, typecheck, build pass. Live-server demo passes. Details: `TEST_RESULTS.md`.
+Final cumulative run (Parts 1–3): **271 automated tests, 0 failed, 0 skipped** — Rust 9, unit 89,
+PostgreSQL 85, LiteSVM program 52, validator RPC 5, end-to-end 31. Combined demonstration 16/16,
+compromised-signer demonstration 11/11. Details: `TEST_RESULTS.md`.
 
 ## Architectural decisions
 
@@ -60,8 +69,11 @@ key disjointness (D-009), receipt-PDA replay protection proposed for Part 2 (D-0
 
 ## Known limitations
 
-- No Solana program, vaults, policies or payments yet (Part 2+). `onChainAuthority` is always
-  `not_delegated`.
+- Part 2/3: upgrade-authority trust (PROTOCOL §9); permanent receipt rent (~0.00202 SOL/payment);
+  revocation ordering race; transactions executed outside Fuse only partially indexed
+  (TRANSACTIONS §5); agent signer must hold SOL (no relayer); no devnet deployment; no AI analysis
+  (Part 4 seam only). The Part 1 agent field `onChainAuthority` remains `not_delegated` — on-chain
+  delegation state is read from `/api/v1/vaults/:id/policies` and `/api/v1/agent/policies`.
 - Rate limiting is per process (in-memory store); requires `TRUST_PROXY=true` behind a proxy.
 - Expired challenges/sessions are not purged (planned with the Part 3 worker).
 - No pepper rotation/versioning; changing a pepper invalidates all sessions or keys.
@@ -73,14 +85,14 @@ key disjointness (D-009), receipt-PDA replay protection proposed for Part 2 (D-0
 
 ## Outstanding issues
 
-None known for Part 1 scope.
+None open of critical/high severity. Low findings documented in PART_2_REPORT §3 and PART_3_REPORT §3.
 
 ## Required credentials
 
 | Stage | Credential | Status |
 |---|---|---|
 | Part 1 | None external. Local `.env` with generated peppers (gitignored) | Satisfied |
-| Part 2 | Local validator: none. Devnet: funded devnet keypair (only with authorization) | Not needed yet |
+| Parts 2–3 | None (local validator, ephemeral keys). Devnet: funded deployer keypair + authorization | Devnet not authorized/performed |
 | Part 4 | AI provider API key; Firecrawl API key | Not provided — live verification will be reported as unverified if absent |
 | Part 5 | Devnet deployment authorization + funded deployer | Not provided |
 
