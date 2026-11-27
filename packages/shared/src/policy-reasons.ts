@@ -24,6 +24,14 @@ export const PolicyReasons = {
   INSUFFICIENT_VAULT_BALANCE: { guaranteed: true, message: "The vault balance is insufficient" },
   DUPLICATE_PAYMENT: { guaranteed: true, message: "This logical payment has already been processed" },
   ARITHMETIC_OVERFLOW: { guaranteed: true, message: "The amount would overflow a spending counter" },
+  RECIPIENT_TOKEN_ACCOUNT_MISSING: {
+    guaranteed: true,
+    message: "The recipient has no token account for this mint",
+  },
+  SIMULATION_FAILED: {
+    guaranteed: false,
+    message: "Transaction simulation failed for a reason outside the policy (e.g. fee payer unfunded)",
+  },
 } as const satisfies Record<string, { guaranteed: boolean; message: string }>;
 
 export type PolicyReasonCode = keyof typeof PolicyReasons;

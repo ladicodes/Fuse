@@ -48,10 +48,33 @@ export const ErrorCodes = {
   LAST_OWNER: { status: 409, description: "An organization must retain at least one owner" },
   API_KEY_LIMIT_REACHED: { status: 409, description: "The agent has too many active API keys" },
   API_KEY_NOT_ACTIVE: { status: 409, description: "The API key is revoked or expired" },
+  IDEMPOTENCY_CONFLICT: {
+    status: 409,
+    description: "The idempotency key was already used with different payment parameters",
+  },
+  AGENT_SIGNER_NOT_BOUND: { status: 409, description: "The agent has no verified signer key" },
+  VAULT_NOT_ACTIVE: { status: 409, description: "The vault's creation has not been confirmed on-chain" },
+  INVALID_STATE: { status: 409, description: "The operation is not allowed in the resource's current state" },
+  PREPARED_TRANSACTION_EXPIRED: {
+    status: 409,
+    description: "The prepared transaction's blockhash expired; prepare it again",
+  },
+
+  // Transaction integrity
+  TRANSACTION_SIGNATURE_INVALID: {
+    status: 400,
+    description: "The signature does not verify for the prepared transaction message",
+  },
+  TRANSACTION_MESSAGE_MISMATCH: {
+    status: 400,
+    description: "The signed transaction differs from the transaction Fuse prepared",
+  },
+  CHAIN_ACCOUNT_INVALID: { status: 422, description: "A referenced Solana account is missing or of the wrong type" },
 
   // Platform
   RATE_LIMITED: { status: 429, description: "Too many requests" },
   SERVICE_UNAVAILABLE: { status: 503, description: "A required dependency is unavailable" },
+  CHAIN_UNAVAILABLE: { status: 503, description: "The Solana RPC is unavailable; no transaction was sent" },
   INTERNAL_ERROR: { status: 500, description: "An unexpected error occurred" },
 } as const satisfies Record<string, { status: number; description: string }>;
 
