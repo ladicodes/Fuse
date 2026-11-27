@@ -28,7 +28,9 @@
     "program:build": "anchor build --arch v0",
     "program:client": "npm run generate -w @fuse/program-client",
     "test:program": "vitest run --project program",
-    "test:program:rust": "cargo test -p fuse --lib"
+    "test:program:rust": "cargo test -p fuse --lib",
+    "demo:compromised-signer": "tsx --conditions=source scripts/demo-compromised-signer.ts",
+    "test:chain": "vitest run --project chain"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

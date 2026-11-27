@@ -10,6 +10,7 @@
     "apps/api/drizzle.config.ts",
     "packages/shared/src/**/*.ts",
     "tests/**/*.ts",
+    "scripts/**/*.ts",
     "vitest.config.ts"
   ]
 }

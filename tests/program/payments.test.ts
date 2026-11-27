@@ -410,3 +410,23 @@ describe("concurrent spending attempts", () => {
     expect(f.env.tokenBalance(f.merchantToken)).toBe(20n * TOKEN);
   });
 });
+
+describe("receipt storage cost (measured)", () => {
+  it("allocates a 270-byte, rent-exempt receipt paid by the payer, and reports compute usage", async () => {
+    const f = await setup();
+    const agentLamportsBefore = f.env.svm.getBalance(f.agent.address) ?? 0n;
+    const { ix, receipt } = await payIx(f, { amount: TOKEN });
+    const result = await f.env.mustSend([ix], f.agent);
+    const account = f.env.svm.getAccount(receipt);
+    if (!account.exists) throw new Error("receipt missing");
+    expect(account.data.length).toBe(270);
+    const rent = f.env.svm.minimumBalanceForRentExemption(270n);
+    expect(account.lamports).toBe(rent);
+    expect(account.programAddress).toBe("2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9");
+    const spent = agentLamportsBefore - (f.env.svm.getBalance(f.agent.address) ?? 0n);
+    expect(spent).toBe(rent + 5000n); // receipt rent + one signature fee, paid by the agent signer
+    expect(result.computeUnits).toBeLessThan(60_000n);
+    // Recorded for docs/PROTOCOL.md §5 (printed so the measured values appear in test output).
+    process.stdout.write(`[measured] receipt=270 bytes rent=${String(rent)} lamports pay_compute_units=${String(result.computeUnits)}\n`);
+  });
+});

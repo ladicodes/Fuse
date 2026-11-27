@@ -33,6 +33,18 @@ export default defineConfig({
       {
         extends: true,
         test: {
+          name: "chain",
+          include: ["tests/chain/**/*.test.ts"],
+          environment: "node",
+          globalSetup: ["tests/chain/global-setup.ts"],
+          testTimeout: 120_000,
+          hookTimeout: 120_000,
+          fileParallelism: false,
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: "db",
           include: ["apps/api/tests/integration/**/*.test.ts"],
           environment: "node",
