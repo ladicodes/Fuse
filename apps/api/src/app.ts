@@ -20,8 +20,28 @@ import { registerErrorHandling } from "./plugins/error-handler.js";
 import { registerOpenApi } from "./plugins/openapi.js";
 import { registerSecurity } from "./plugins/security.js";
 import { type Clock, systemClock } from "./shared/clock.js";
+import { eq } from "drizzle-orm";
+import { FuseChain } from "./blockchain/chain.js";
+import { agents } from "./db/schema.js";
+import { AdminTransactionService } from "./modules/onchain/admin-transactions.js";
+import { registerOnchainRoutes } from "./modules/onchain/routes.js";
+import { VaultService } from "./modules/onchain/vaults.js";
+import { PaymentReconciler } from "./modules/transactions/reconciler.js";
+import { registerTransactionRoutes } from "./modules/transactions/routes.js";
+import { PassThroughSecurityAnalyzer, type SecurityAnalyzer } from "./modules/transactions/security.js";
+import { type PaymentFaults, PaymentService } from "./modules/transactions/service.js";
+import { ReconciliationWorker } from "./workers/reconciliation.js";
 
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._:-]{8,128}$/;
+
+const servicesByApp = new WeakMap<object, Services>();
+
+/** Services of a built app (used by tests, the worker CLI and demonstration scripts). */
+export function servicesOf(app: ZodApp): Services {
+  const services = servicesByApp.get(app);
+  if (services === undefined) throw new Error("app was not built by buildApp");
+  return services;
+}
 
 export interface BuildAppOptions {
   config: AppConfig;
@@ -30,6 +50,14 @@ export interface BuildAppOptions {
   clock?: Clock;
   /** Log destination override (tests capture logs to assert secret redaction). */
   logDestination?: DestinationStream;
+  /** Chain client override (tests inject an RPC that fails in controlled ways). */
+  chain?: FuseChain;
+  /** Part 4 seam; Part 3 uses the pass-through analyzer. */
+  securityAnalyzer?: SecurityAnalyzer;
+  /** Test-only crash simulation hooks. */
+  paymentFaults?: PaymentFaults;
+  /** Start the background reconciliation worker (default: config.worker.enabled). */
+  startWorker?: boolean;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<ZodApp> {
@@ -77,12 +105,27 @@ export async function buildApp(options: BuildAppOptions): Promise<ZodApp> {
   await registerSecurity(app, config);
   await registerOpenApi(app, config);
 
+  const chain = options.chain ?? new FuseChain(config);
+  const adminTransactions = new AdminTransactionService(database.db, chain, clock, config.solana.commitment);
+  const reconciler = new PaymentReconciler(database.db, config, chain, clock);
+  const worker = new ReconciliationWorker(reconciler, adminTransactions, app.log, { intervalMs: config.worker.intervalMs, batchSize: 25, leaseMs: 15_000 });
   const services: Services = {
     auth: new AuthService(database.db, config, clock),
     organizations: new OrganizationService(database.db),
     agents: new AgentService(database.db),
     apiKeys: new ApiKeyService(database.db, config, clock),
+    chain,
+    adminTransactions,
+    onchain: { vaults: new VaultService(database.db, config, chain, clock, adminTransactions) },
+    payments: new PaymentService(database.db, config, chain, clock, options.securityAnalyzer ?? new PassThroughSecurityAnalyzer(), options.paymentFaults),
+    reconciler,
+    worker,
+    agentSigner: async (agentId) => {
+      const [row] = await database.db.select({ publicKey: agents.publicKey }).from(agents).where(eq(agents.id, agentId));
+      return row?.publicKey ?? null;
+    },
   };
+  servicesByApp.set(app, services);
   const ctx: RouteContext = {
     config,
     database,
@@ -96,6 +139,15 @@ export async function buildApp(options: BuildAppOptions): Promise<ZodApp> {
   registerOrganizationRoutes(app, ctx);
   registerAgentRoutes(app, ctx);
   registerApiKeyRoutes(app, ctx);
+  registerOnchainRoutes(app, ctx);
+  registerTransactionRoutes(app, ctx);
+
+  if (options.startWorker ?? config.worker.enabled) {
+    worker.start();
+  }
+  app.addHook("onClose", async () => {
+    await worker.stop();
+  });
 
   if (ownsDatabase) {
     app.addHook("onClose", async () => {
