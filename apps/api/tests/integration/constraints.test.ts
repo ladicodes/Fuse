@@ -30,7 +30,7 @@ describe("database constraints (real PostgreSQL)", () => {
   });
 
   beforeEach(async () => {
-    await sql`TRUNCATE users, organizations, organization_memberships, agents, agent_api_keys, wallet_challenges, user_wallets, user_sessions, audit_events, vaults, policies, policy_snapshots CASCADE`;
+    await sql`TRUNCATE users, organizations, organization_memberships, agents, agent_api_keys, wallet_challenges, user_wallets, user_sessions, audit_events, vaults, policies, policy_snapshots, admin_transactions, transaction_requests, transaction_attempts, transaction_confirmations CASCADE`;
     [{ id: userId }] = (await sql`INSERT INTO users DEFAULT VALUES RETURNING id`) as unknown as [{ id: string }];
     [{ id: orgId }] = (await sql`INSERT INTO organizations (name, created_by_user_id) VALUES ('A', ${userId}) RETURNING id`) as unknown as [{ id: string }];
     [{ id: otherOrgId }] = (await sql`INSERT INTO organizations (name, created_by_user_id) VALUES ('B', ${userId}) RETURNING id`) as unknown as [{ id: string }];
@@ -278,6 +278,47 @@ describe("database constraints (real PostgreSQL)", () => {
       await expect(sql`DELETE FROM policy_snapshots WHERE id = ${snapshotId}`).rejects.toThrow(/append-only/);
       await rejects(sql`INSERT INTO policy_snapshots ${sql({ ...snapshot, spent_in_day: "18446744073709551616" })}`, "policy_snapshots_spent_u64");
       await rejects(sql`INSERT INTO policy_snapshots ${sql({ ...snapshot, allowlist: Array.from({ length: 11 }, () => ADDRESS_A) })}`, "policy_snapshots_allowlist_bounded");
+    });
+  });
+
+  describe("Part 3 transaction integrity", () => {
+    const HEX = "a".repeat(64);
+    let vaultId: string;
+    const request = (overrides: Record<string, unknown> = {}) => ({
+      organization_id: orgId, agent_id: agentId, vault_id: vaultId, idempotency_key: "k-1", payment_id: HEX, agent_signer: ADDRESS_A, policy_address: ADDRESS_B,
+      recipient: ADDRESS_A, recipient_token_account: ADDRESS_B, mint: ADDRESS_A, amount: "5", purpose: "p",
+      intent_hash: HEX, state: "AWAITING_SIGNATURE", created_at: new Date(), ...overrides,
+    });
+    beforeEach(async () => {
+      [{ id: vaultId }] = (await sql`INSERT INTO vaults ${sql({ organization_id: orgId, cluster: "localnet", program_id: ADDRESS_A, address: ADDRESS_B, owner_wallet: ADDRESS_A, vault_index: "1", mint: ADDRESS_A, token_account: ADDRESS_B, label: "V", created_by_user_id: userId })} RETURNING id`) as unknown as [{ id: string }];
+    });
+
+    it("never stores CONFIRMED without observed evidence or BLOCKED without a reason", async () => {
+      await rejects(sql`INSERT INTO transaction_requests ${sql(request({ state: "CONFIRMED" }))}`, "transaction_requests_confirmed_has_evidence");
+      await rejects(sql`INSERT INTO transaction_requests ${sql(request({ state: "BLOCKED" }))}`, "transaction_requests_blocked_has_reason");
+      await rejects(sql`INSERT INTO transaction_requests ${sql(request({ amount: "0" }))}`, "transaction_requests_amount_positive_u64");
+      await rejects(sql`INSERT INTO transaction_requests ${sql(request({ amount: "18446744073709551616" }))}`, "transaction_requests_amount_positive_u64");
+      await rejects(sql`INSERT INTO transaction_requests ${sql(request({ state: "DONE" }))}`, "transaction_requests_state_valid");
+      await sql`INSERT INTO transaction_requests ${sql(request())}`;
+      await rejects(sql`INSERT INTO transaction_requests ${sql(request({ payment_id: "b".repeat(64) }))}`, "transaction_requests_agent_idempotency_unique");
+      await rejects(sql`INSERT INTO transaction_requests ${sql(request({ idempotency_key: "k-2" }))}`, "transaction_requests_vault_payment_unique");
+    });
+
+    it("regression: an attempt may expire unsigned, but signed states require the signature and exact bytes", async () => {
+      const [{ id: requestId }] = (await sql`INSERT INTO transaction_requests ${sql(request())} RETURNING id`) as unknown as [{ id: string }];
+      const attempt = (n: number, overrides: Record<string, unknown>) => ({
+        request_id: requestId, attempt_number: n, message_base64: "AA==", message_hash: HEX, blockhash: ADDRESS_A, last_valid_block_height: "10", created_at: new Date(), ...overrides,
+      });
+      await sql`INSERT INTO transaction_attempts ${sql(attempt(1, { state: "expired" }))}`; // expired before signing: allowed
+      for (const state of ["signed", "submitted", "confirmed", "failed", "unknown"]) {
+        await rejects(sql`INSERT INTO transaction_attempts ${sql(attempt(2, { state }))}`, "transaction_attempts_signed_has_bytes");
+      }
+      const signature = "5".repeat(88);
+      const [{ id: attemptId }] = (await sql`INSERT INTO transaction_attempts ${sql(attempt(2, { state: "submitted", signature, signed_transaction_base64: "AA==" }))} RETURNING id`) as unknown as [{ id: string }];
+      await rejects(sql`INSERT INTO transaction_confirmations ${sql({ attempt_id: attemptId, signature, slot: "1", commitment: "confirmed", succeeded: true, receipt_verified: false, observed_at: new Date() })}`, "transaction_confirmations_success_verified");
+      const [{ id: confirmationId }] = (await sql`INSERT INTO transaction_confirmations ${sql({ attempt_id: attemptId, signature, slot: "1", commitment: "confirmed", succeeded: true, receipt_verified: true, observed_at: new Date() })} RETURNING id`) as unknown as [{ id: string }];
+      await expect(sql`UPDATE transaction_confirmations SET succeeded = false WHERE id = ${confirmationId}`).rejects.toThrow(/append-only/);
+      await rejects(sql`INSERT INTO transaction_confirmations ${sql({ attempt_id: attemptId, signature: "6".repeat(88), slot: "2", commitment: "confirmed", succeeded: false, receipt_verified: false, observed_at: new Date() })}`, "transaction_confirmations_attempt_unique");
     });
   });
 });

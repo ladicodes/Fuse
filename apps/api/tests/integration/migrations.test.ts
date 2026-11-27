@@ -4,6 +4,7 @@ import { call, createHarness, type Harness } from "../helpers/harness.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/test-db.js";
 
 const EXPECTED_TABLES = [
+  "admin_transactions",
   "agent_api_keys",
   "agents",
   "audit_events",
@@ -11,6 +12,9 @@ const EXPECTED_TABLES = [
   "organizations",
   "policies",
   "policy_snapshots",
+  "transaction_attempts",
+  "transaction_confirmations",
+  "transaction_requests",
   "user_sessions",
   "user_wallets",
   "users",
@@ -78,12 +82,16 @@ describe("migrations (real PostgreSQL)", () => {
       SELECT tgname FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname
     `;
     expect(triggers.map((row) => row.tgname)).toEqual([
+      "admin_transactions_set_updated_at",
       "agents_set_updated_at",
       "audit_events_append_only",
       "organization_memberships_set_updated_at",
       "organizations_set_updated_at",
       "policies_set_updated_at",
       "policy_snapshots_append_only",
+      "transaction_attempts_set_updated_at",
+      "transaction_confirmations_append_only",
+      "transaction_requests_set_updated_at",
       "users_set_updated_at",
       "vaults_set_updated_at",
     ]);

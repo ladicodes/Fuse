@@ -443,3 +443,248 @@ export const policySnapshots = pgTable(
 export type Vault = typeof vaults.$inferSelect;
 export type Policy = typeof policies.$inferSelect;
 export type PolicySnapshot = typeof policySnapshots.$inferSelect;
+
+// =====================================================================================
+// Part 3 — transaction infrastructure. Every row describes what Fuse PREPARED and OBSERVED;
+// confirmation states are written only from observed chain data (never assumed).
+// =====================================================================================
+
+const HEX_32 = "^[0-9a-f]{64}$";
+const BASE58_SIGNATURE = "^[1-9A-HJ-NP-Za-km-z]{64,88}$";
+
+export const ADMIN_TRANSACTION_KINDS = [
+  "create_vault",
+  "deposit",
+  "withdraw",
+  "pause_vault",
+  "resume_vault",
+  "delegate_agent",
+  "update_policy",
+  "pause_agent",
+  "resume_agent",
+  "revoke_agent",
+] as const;
+export const ADMIN_TRANSACTION_STATES = ["prepared", "submitted", "confirmed", "failed", "expired", "unknown"] as const;
+
+/**
+ * Owner-authorized transactions prepared by Fuse for the owner's wallet to sign. An on-chain
+ * change is reported effective only once `state = 'confirmed'` (spec §3.1).
+ */
+export const adminTransactions = pgTable(
+  "admin_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    vaultId: uuid("vault_id").notNull(),
+    policyId: uuid("policy_id").references(() => policies.id, { onDelete: "restrict" }),
+    kind: text("kind", { enum: ADMIN_TRANSACTION_KINDS }).notNull(),
+    /** Wallet that must sign (the vault owner wallet). */
+    signerWallet: text("signer_wallet").notNull(),
+    /** Base64 compiled transaction message. The ONLY bytes Fuse will accept a signature for. */
+    messageBase64: text("message_base64").notNull(),
+    messageHash: text("message_hash").notNull(),
+    blockhash: text("blockhash").notNull(),
+    lastValidBlockHeight: bigint("last_valid_block_height", { mode: "bigint" }).notNull(),
+    /** Instruction parameters (amounts as decimal strings). */
+    parameters: jsonb("parameters").$type<Record<string, unknown>>().notNull().default({}),
+    state: text("state", { enum: ADMIN_TRANSACTION_STATES }).notNull().default("prepared"),
+    signature: text("signature"),
+    error: jsonb("error").$type<Record<string, unknown>>(),
+    confirmedSlot: bigint("confirmed_slot", { mode: "bigint" }),
+    effectsApplied: boolean("effects_applied").notNull().default(false),
+    nextCheckAt: tz("next_check_at"),
+    checkCount: integer("check_count").notNull().default(0),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: tz("created_at").notNull(),
+    updatedAt: updatedAt(),
+    submittedAt: tz("submitted_at"),
+    resolvedAt: tz("resolved_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "admin_transactions_vault_organization_fk",
+      columns: [t.vaultId, t.organizationId],
+      foreignColumns: [vaults.id, vaults.organizationId],
+    }).onDelete("restrict"),
+    unique("admin_transactions_signature_unique").on(t.signature),
+    index("admin_transactions_vault_idx").on(t.vaultId, t.createdAt.desc()),
+    index("admin_transactions_pending_idx").on(t.nextCheckAt).where(sql`${t.state} IN ('submitted', 'unknown')`),
+    check("admin_transactions_kind_valid", sql`${t.kind} IN (${sql.raw(ADMIN_TRANSACTION_KINDS.map((k) => `'${k}'`).join(", "))})`),
+    check("admin_transactions_state_valid", sql`${t.state} IN (${sql.raw(ADMIN_TRANSACTION_STATES.map((k) => `'${k}'`).join(", "))})`),
+    check("admin_transactions_message_hash_format", sql`${t.messageHash} ~ ${sql.raw(`'${HEX_32}'`)}`),
+    check("admin_transactions_signer_format", sql`${t.signerWallet} ~ ${sql.raw(`'${BASE58_ADDRESS}'`)}`),
+    check("admin_transactions_signature_format", sql`${t.signature} IS NULL OR ${t.signature} ~ ${sql.raw(`'${BASE58_SIGNATURE}'`)}`),
+    check("admin_transactions_signature_required", sql`${t.state} = 'prepared' OR ${t.state} = 'expired' OR ${t.signature} IS NOT NULL`),
+    check("admin_transactions_confirmed_slot", sql`${t.state} <> 'confirmed' OR ${t.confirmedSlot} IS NOT NULL`),
+  ],
+);
+
+export const PAYMENT_STATES = [
+  "REQUESTED",
+  "VALIDATING",
+  "BLOCKED",
+  "AWAITING_SIGNATURE",
+  "SUBMITTED",
+  "CONFIRMED",
+  "FAILED",
+  "EXPIRED",
+  "UNKNOWN",
+] as const;
+export const FAILURE_CLASSES = [
+  "backend_rejection",
+  "simulation_rejection",
+  "onchain_failure",
+  "rpc_failure",
+  "blockhash_expired",
+  "unknown_outcome",
+] as const;
+
+/** A logical agent payment. (agent, idempotency_key) and (vault, payment_id) are unique. */
+export const transactionRequests = pgTable(
+  "transaction_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    vaultId: uuid("vault_id").notNull(),
+    policyId: uuid("policy_id").references(() => policies.id, { onDelete: "restrict" }),
+    apiKeyId: uuid("api_key_id").references(() => agentApiKeys.id, { onDelete: "restrict" }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    paymentId: text("payment_id").notNull(),
+    /** Signer and policy PDA frozen at prepare time (the agent's key may later be rebound). */
+    agentSigner: text("agent_signer").notNull(),
+    policyAddress: text("policy_address").notNull(),
+    /** Recipient authority (wallet) and the token account actually credited. */
+    recipient: text("recipient").notNull(),
+    recipientTokenAccount: text("recipient_token_account").notNull(),
+    mint: text("mint").notNull(),
+    amount: u64("amount").notNull(),
+    purpose: text("purpose").notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    /** SHA-256 over the canonical payment intent (see transactions/intent.ts). */
+    intentHash: text("intent_hash").notNull(),
+    state: text("state", { enum: PAYMENT_STATES }).notNull().default("REQUESTED"),
+    failureClass: text("failure_class", { enum: FAILURE_CLASSES }),
+    reasonCode: text("reason_code"),
+    reasonDetail: jsonb("reason_detail").$type<Record<string, unknown>>(),
+    securityAnalysis: jsonb("security_analysis").$type<Record<string, unknown>>(),
+    confirmedSignature: text("confirmed_signature"),
+    confirmedSlot: bigint("confirmed_slot", { mode: "bigint" }),
+    createdAt: tz("created_at").notNull(),
+    updatedAt: updatedAt(),
+    resolvedAt: tz("resolved_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "transaction_requests_agent_organization_fk",
+      columns: [t.agentId, t.organizationId],
+      foreignColumns: [agents.id, agents.organizationId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "transaction_requests_vault_organization_fk",
+      columns: [t.vaultId, t.organizationId],
+      foreignColumns: [vaults.id, vaults.organizationId],
+    }).onDelete("restrict"),
+    unique("transaction_requests_agent_idempotency_unique").on(t.agentId, t.idempotencyKey),
+    unique("transaction_requests_vault_payment_unique").on(t.vaultId, t.paymentId),
+    index("transaction_requests_org_created_idx").on(t.organizationId, t.createdAt.desc(), t.id.desc()),
+    index("transaction_requests_agent_created_idx").on(t.agentId, t.createdAt.desc(), t.id.desc()),
+    check("transaction_requests_amount_positive_u64", sql`${t.amount} > 0 AND ${t.amount} <= ${sql.raw(U64_MAX_SQL)}`),
+    check("transaction_requests_state_valid", sql`${t.state} IN (${sql.raw(PAYMENT_STATES.map((k) => `'${k}'`).join(", "))})`),
+    check("transaction_requests_failure_class_valid", sql`${t.failureClass} IS NULL OR ${t.failureClass} IN (${sql.raw(FAILURE_CLASSES.map((k) => `'${k}'`).join(", "))})`),
+    check("transaction_requests_idempotency_format", sql`${t.idempotencyKey} ~ '^[A-Za-z0-9._:-]{1,128}$'`),
+    check("transaction_requests_payment_id_format", sql`${t.paymentId} ~ ${sql.raw(`'${HEX_32}'`)}`),
+    check("transaction_requests_signer_format", sql`${t.agentSigner} ~ ${sql.raw(`'${BASE58_ADDRESS}'`)}`),
+    check("transaction_requests_intent_hash_format", sql`${t.intentHash} ~ ${sql.raw(`'${HEX_32}'`)}`),
+    check("transaction_requests_purpose_length", sql`char_length(${t.purpose}) BETWEEN 1 AND 256`),
+    check("transaction_requests_metadata_bounded", sql`jsonb_typeof(${t.metadata}) = 'object' AND pg_column_size(${t.metadata}) <= 4096`),
+    check(
+      "transaction_requests_confirmed_has_evidence",
+      sql`${t.state} <> 'CONFIRMED' OR (${t.confirmedSignature} IS NOT NULL AND ${t.confirmedSlot} IS NOT NULL)`,
+    ),
+    check("transaction_requests_blocked_has_reason", sql`${t.state} <> 'BLOCKED' OR ${t.reasonCode} IS NOT NULL`),
+  ],
+);
+
+export const ATTEMPT_STATES = ["prepared", "signed", "submitted", "confirmed", "failed", "expired", "unknown", "superseded"] as const;
+
+/**
+ * One prepared/signed transaction for a request. The signed bytes are persisted (state 'signed')
+ * BEFORE broadcasting, so a crash between persistence and broadcast is recoverable (D-028).
+ */
+export const transactionAttempts = pgTable(
+  "transaction_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => transactionRequests.id, { onDelete: "restrict" }),
+    attemptNumber: integer("attempt_number").notNull(),
+    messageBase64: text("message_base64").notNull(),
+    messageHash: text("message_hash").notNull(),
+    blockhash: text("blockhash").notNull(),
+    lastValidBlockHeight: bigint("last_valid_block_height", { mode: "bigint" }).notNull(),
+    signature: text("signature"),
+    /** Full signed wire transaction (base64) — safe to re-broadcast: identical bytes cannot double-settle. */
+    signedTransactionBase64: text("signed_transaction_base64"),
+    state: text("state", { enum: ATTEMPT_STATES }).notNull().default("prepared"),
+    simulation: jsonb("simulation").$type<Record<string, unknown>>(),
+    error: jsonb("error").$type<Record<string, unknown>>(),
+    broadcastCount: integer("broadcast_count").notNull().default(0),
+    checkCount: integer("check_count").notNull().default(0),
+    nextCheckAt: tz("next_check_at"),
+    createdAt: tz("created_at").notNull(),
+    updatedAt: updatedAt(),
+    signedAt: tz("signed_at"),
+    submittedAt: tz("submitted_at"),
+    resolvedAt: tz("resolved_at"),
+  },
+  (t) => [
+    unique("transaction_attempts_request_number_unique").on(t.requestId, t.attemptNumber),
+    unique("transaction_attempts_signature_unique").on(t.signature),
+    index("transaction_attempts_pending_idx").on(t.nextCheckAt).where(sql`${t.state} IN ('signed', 'submitted', 'unknown')`),
+    check("transaction_attempts_state_valid", sql`${t.state} IN (${sql.raw(ATTEMPT_STATES.map((k) => `'${k}'`).join(", "))})`),
+    check("transaction_attempts_number_positive", sql`${t.attemptNumber} >= 1`),
+    check("transaction_attempts_message_hash_format", sql`${t.messageHash} ~ ${sql.raw(`'${HEX_32}'`)}`),
+    check("transaction_attempts_signature_format", sql`${t.signature} IS NULL OR ${t.signature} ~ ${sql.raw(`'${BASE58_SIGNATURE}'`)}`),
+    // States that imply a signature must carry it and the exact signed bytes. `expired` may or may
+    // not (an attempt can expire before it was ever signed).
+    check(
+      "transaction_attempts_signed_has_bytes",
+      sql`${t.state} NOT IN ('signed', 'submitted', 'confirmed', 'failed', 'unknown') OR (${t.signature} IS NOT NULL AND ${t.signedTransactionBase64} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** Observed final outcome of an attempt (one per attempt). */
+export const transactionConfirmations = pgTable(
+  "transaction_confirmations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    attemptId: uuid("attempt_id")
+      .notNull()
+      .references(() => transactionAttempts.id, { onDelete: "restrict" }),
+    signature: text("signature").notNull(),
+    slot: bigint("slot", { mode: "bigint" }).notNull(),
+    commitment: text("commitment", { enum: ["confirmed", "finalized"] }).notNull(),
+    succeeded: boolean("succeeded").notNull(),
+    error: jsonb("error").$type<Record<string, unknown>>(),
+    /** For successful payments: the on-chain receipt matched the intent field-by-field. */
+    receiptVerified: boolean("receipt_verified").notNull(),
+    observedAt: tz("observed_at").notNull(),
+  },
+  (t) => [
+    unique("transaction_confirmations_attempt_unique").on(t.attemptId),
+    unique("transaction_confirmations_signature_unique").on(t.signature),
+    check("transaction_confirmations_commitment_valid", sql`${t.commitment} IN ('confirmed', 'finalized')`),
+    check("transaction_confirmations_success_verified", sql`NOT ${t.succeeded} OR ${t.receiptVerified}`),
+  ],
+);
+
+export type AdminTransaction = typeof adminTransactions.$inferSelect;
+export type TransactionRequest = typeof transactionRequests.$inferSelect;
+export type TransactionAttempt = typeof transactionAttempts.$inferSelect;
+export type PaymentState = (typeof PAYMENT_STATES)[number];
+export type FailureClass = (typeof FAILURE_CLASSES)[number];
