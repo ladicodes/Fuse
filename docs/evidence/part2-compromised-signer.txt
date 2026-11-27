@@ -1,70 +1,70 @@
-Fuse compromised-signer demonstration — local validator http://127.0.0.1:20709 (NOT devnet)
-program 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9 (upgradeable, authority EY3p2BKdkGo9bmWkFAC3Px9bRkM7GS5YK4Rj2RiJ4WTd)
-vault hKeerNPg5HSmH5Vty1jqQkrLkXxaWsFo94mqN8tfB72; development mint FUSE-DEV 9xpXXoxzwcqfs4zoyiJpNJNhS3y3voLD8NdKLpLJWd8E; compromised agent 8iEvbcCzy1Lq64N91nygV8KsLY6XcmMhzH5bAXtcETaH
+Fuse compromised-signer demonstration — local validator http://127.0.0.1:22209 (NOT devnet)
+program 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9 (upgradeable, authority FYeHUg6SrsztD6C8VT4qprJ7qRmzLmLg9J9LyWrrA3md)
+vault B56anjRd3MK5ryT7BsvioUVtr1TkYe2adbAa7YgGz5WP; development mint FUSE-DEV 9wQacQSbVxvcftFpPySXbZkEtTvEjVRKmvAxhE9xrtsz; compromised agent 897YbVm2UkAqZDaVU1BCoijB3zu2kZeXzTEH3ALers54
 
 PASS  1. permitted 5-token payment to allowlisted merchant
-  signature: 2rcR4cT4ekCPJnwqmXZFMJMYMEwHQfkT42BTGvkiEFjrxtbBaBcXECwe6UqrgpDhR34eqAx6WmqEpwdSDRwFsohB
+  signature: QofT1V1m6ncxyiJFmWdi4goc1mBhycjixL4Np1uDcYCFvbNa5awrd2ggmTUkobk1DqSgFjYRswzYwZsQEmg4pQB
   outcome:   success
   vault:     100.000000 FUSE-DEV (100000000 base units) -> 95.000000 FUSE-DEV (95000000 base units)
   counters:  spentInDay 0 -> 5000000, lifetime 0 -> 5000000
 
 PASS  2. 11 tokens (> 10 per-payment limit)
-  signature: 51KvMLDscZFU8QE2x5AKxRTnyUH4c7AS8VZJDPUS7wEzZMDKm5Q5CTWM3qMrx7dksE6xcByu4742tUdjuRMxjVaW
+  signature: 5sazZ5p87hZ3oGynguxsJZiYUrNmewGqPcFPzNwVTzBApkfVMdTu5iuXubDXbi15W5TLdmuRVKFyeXfwHk8HaUui
   outcome:   rejected on-chain: ExceedsPerPaymentLimit
   vault:     95.000000 FUSE-DEV (95000000 base units) -> 95.000000 FUSE-DEV (95000000 base units)
   counters:  spentInDay 5000000 -> 5000000, lifetime 5000000 -> 5000000
 
 PASS  3. 5 tokens to attacker-controlled recipient (not allowlisted)
-  signature: 399s5QoY3HHXrZved7r1xxC4KW292zu5FSRFsKWbh3nyxH5499qiyYDKeEzrcL7TH9nK6TPVxQ6mEiYZWUk5WN6A
+  signature: amnAra1qypeyiuQe3eYJ1Rnuy4Bt7pXHmWnTxpeYbW4ybctYCTjHfndu5SSnToFLoExxDkmfSEmQbPMX4FddcyF
   outcome:   rejected on-chain: RecipientNotAllowed
   vault:     95.000000 FUSE-DEV (95000000 base units) -> 95.000000 FUSE-DEV (95000000 base units)
   counters:  spentInDay 5000000 -> 5000000, lifetime 5000000 -> 5000000
 
 PASS  3b. 5 tokens to the agent's own token account
-  signature: PP1CKrFckjhKyEP4MKNJAxfqA9ZWYWqUhU3RnyB35Xg28YCZ8Frt6TYV8hhD3v88d7hjAAMCr1TaW6f5F1wvujD
+  signature: 3qjTbQobp7Hmj4rhLoZBtR5q1GSRb8nyNu7goxMJxdHvZfq7pfSBK28NyJG48oHtpCsMuxeiJ8HfU8ZS4riFR1Ti
   outcome:   rejected on-chain: RecipientNotAllowed
   vault:     95.000000 FUSE-DEV (95000000 base units) -> 95.000000 FUSE-DEV (95000000 base units)
   counters:  spentInDay 5000000 -> 5000000, lifetime 5000000 -> 5000000
 
 PASS  8. duplicate logical payment (same payment id, new signature, fresh blockhash)
-  signature: 5W6sCQfcRELWsgqCtgTd1XKAgYZs7HvYJuVr2fE3xkYctYY8P8qrqgMcE5Yh9NSvWWGqgv3mqnB2KVgVFBSuA16U
+  signature: 4QuXShEjXrfd7hUTUgo66vL9fDw3aJpaYHYAjKaLqvrcD3cCHmoPpsYJKVBYvy7Kw9qdhT9SgLT8K3FFF1RFiyXE
   outcome:   rejected on-chain: PaymentAlreadyProcessed
   vault:     95.000000 FUSE-DEV (95000000 base units) -> 95.000000 FUSE-DEV (95000000 base units)
   counters:  spentInDay 5000000 -> 5000000, lifetime 5000000 -> 5000000
 
 PASS  9. four concurrent 8-token payments with 20 remaining
-  2tvv162ns54xeHtXJCwSzFsdtn2Tib5rhxzE9cjcKpwBr7gs5FtxwQGp8t9RyvxpeQBPbyGtJJxmd4QPSn42wvLc -> rejected: ExceedsDailyLimit
-  2RJU2wxbDQeif973cE3hcS8T2fUcgJcYE1pL1AvNePkNdjWhJwm1AEvSHotQmRjYpZsWzumkqAKHT9b842K99VFq -> success
-  5AU76di1oYVnf4tCdaXiXyMboSG5NwBBoPxbgJT2E4PKZfD1B7tHX3yqCuiTV2xnJ3hQKyesX9kshfG9Y7mU9TJL -> rejected: ExceedsDailyLimit
-  45MUkXiYVVNNk2Apa4rvFkeYNFNUt6ZPorUF7LSyLdnfweLF274uF9xFT8fAEVJimCdGLSDGn3B7xYjAwMqXgQDV -> success
+  3H2NkgFUj8VxHpQYAYpjrThgXAJAF1fi6VCf2MH4JZ9zK6aQk8UpodMNMdUiwhtaM4CHpvKek2hc46R9yXqUoUq1 -> rejected: ExceedsDailyLimit
+  5J6BkRhF4DDafpoadhRxfXKLprLJvV7FyuwkiSEFq6ETTQ2YjcemjJbYqQupQe4T6C8SxTrej6vvQrgxY6coCexZ -> success
+  irQe9z7mLzxnzmf2vxFMTC3ukPC4Qh7thaHYbHTfXHkmJ7Bj61gnewSHNVBVRKMzpCWfMjRKbuRo8xmTEbd6ppx -> success
+  64ETHCYAW8uE2pyUDrvLfdcFdgPdTec21pe2knLFBTHdNVbahazQhddUeUUks3h89qSNACs2zdEsFp6GYBA88NXe -> rejected: ExceedsDailyLimit
   spentInDay 5000000 -> 21000000 (limit 25000000)
 
 PASS  4. 5 tokens (within per-payment limit) exceeding the cumulative daily limit
-  signature: 4DEkyXiuz74eBFbi8Gm921nkCBjNhoskjgkn8p9o5jSghT5MUeHo27mLRaFhEz8CGVPryYgiJzaBBxW8waipBbuJ
+  signature: 5Y6JK1HeoZUVHSCvmnHAc9haQxrhQMhaRBWvnUU2K7d3DgjNXvS3okPiAjNTsJUvKtmbEcLZWRRxdkPzpfrAoesY
   outcome:   rejected on-chain: ExceedsDailyLimit
   vault:     79.000000 FUSE-DEV (79000000 base units) -> 79.000000 FUSE-DEV (79000000 base units)
   counters:  spentInDay 21000000 -> 21000000, lifetime 21000000 -> 21000000
 
 PASS  6. agent rewrites its own policy (unlimited, attacker allowlisted)
-  signature: 5oJ9sSHBEmbT4Juo4QunJNrhLCR3EfPQbNL9NfnBHCzujiTLbpTSjJbMeVJqMzbReWPPqWkeN8j2PSaP6bLUBGN4
+  signature: 4qFmNmKQqheQv5oQc6xDsxemWbxEc3GBradqcjSqzDcCabd4GCxEDHAfcwgzJx8rSqyBPW8V7SJ2sqc8d8Mq3A1x
   outcome:   rejected on-chain: NotVaultOwner
   vault:     79.000000 FUSE-DEV (79000000 base units) -> 79.000000 FUSE-DEV (79000000 base units)
   counters:  spentInDay 21000000 -> 21000000, lifetime 21000000 -> 21000000
 
 PASS  7. agent withdraws vault funds to itself
-  signature: 42B5GSKxC1youeFCFKgZxePJaA48iYdPzqE17h5So1PfitkuosUje2kv6iWs4Q7YHi1zNbmYTcC9YAAfiWrijQry
+  signature: 5F5uSmJZtBLSr97PyYDKz5BGKN1pXQRzDvjgLfJRZ3imowWVtAN4cCcsGtqB8gcLCAEW1idvNpHxhhjgcUsAbxV
   outcome:   rejected on-chain: NotVaultOwner
   vault:     79.000000 FUSE-DEV (79000000 base units) -> 79.000000 FUSE-DEV (79000000 base units)
   counters:  spentInDay 21000000 -> 21000000, lifetime 21000000 -> 21000000
 
 PASS  5a. OWNER revokes the agent (confirmed)
-  signature: 45ZXVQtUKFDT7YQEXGYscHWEqVg3QCWnJWBiD7YUftWRuDguKUtEvy6Vu7ziy4BiE3fK7Tj3iyRPwztUKU15cAZ6
+  signature: 48ZuF6iz9MJVYtShqgaSYMZChHsYEApDeZAsL98TfLrLotYs4QghKiPkSHSoSdpy9aSed5bUnpxaBVjK7thJkoTV
   outcome:   success
   vault:     79.000000 FUSE-DEV (79000000 base units) -> 79.000000 FUSE-DEV (79000000 base units)
   counters:  spentInDay 21000000 -> 21000000, lifetime 21000000 -> 21000000
 
 PASS  5b. otherwise-valid 1-token payment after confirmed revocation
-  signature: yffPfH1je1gT226StL8mUFfWXN5NDeZX7YvxKRtuS1syUCxXuu1KAnc3hfUPhWEYv3uL1wekT9Q3DsKB1JHxBsS
+  signature: 42FAnnLc8iDw1788a66eU6F3ePL5LuCNf3ukXPqvHXuNwHKJDyLvaXyH39PKHyEhN2Xvivi7HMWHvJoUW3MR6LCW
   outcome:   rejected on-chain: AgentRevoked
   vault:     79.000000 FUSE-DEV (79000000 base units) -> 79.000000 FUSE-DEV (79000000 base units)
   counters:  spentInDay 21000000 -> 21000000, lifetime 21000000 -> 21000000

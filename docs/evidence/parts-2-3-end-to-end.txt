@@ -1,0 +1,50 @@
+Fuse combined demonstration — API http://127.0.0.1:57635, validator http://127.0.0.1:20749 (local, NOT devnet), database fuse_demo_1795817990067
+
+1. owner 2bnoGb8kAP1k8YAUpCJwoTVveKGgpxttXHnyv4DG6mMB authenticated with a wallet signature
+2. organization 821bb6a6-8576-4dd8-b443-ade6027eb8e6 created
+3. agent c508c741-d585-4ff3-a965-75cea1d8ebd8 registered; signer 5kjRGdvxGSbp6x35n92AmRuk7vN5hJmwBwumWGVkQgoo proved possession; API key issued
+   development mint FUSE-DEV 3bjmigWapTwBkVYaK1D8rpLzLgqANMwpv27vbSmrEXH3 (6 decimals) — NOT USDC; 100 FUSE-DEV minted to the owner
+4. vault 4JTqYBbZ2apZTottNGGUsFXxu52XrfikkuAkiw5hSWHa created (owner-signed tx 5PogpiyjQFKzzREbhChMhtwrEZRkmkaCdCoD71RQvnquvCYusTHRbmKVW9T9aRmCPG9wTiFHSVKGYi8nZwsHHxzU, confirmed)
+5. owner deposited 100 FUSE-DEV (tx 2NnHkvthijYeFiYZ583g7tx1bENTEnKvR193XR5Ve8JTMKG5c965xdUHortRpwkbEd9EHogseH2qRiTnzBN2khse, confirmed)
+6-7. agent authorized on-chain: 10 FUSE-DEV per payment, 25 daily, 100 lifetime; allowlist = [merchant 53BoUrc9ohv34Epkdg8sV2t8C26ErFh5AXQYJyY7PqZr] (tx 5e6WodRxRvKUzSsyX3niukGePYDEhHSGceiTZfN8dKpqqe1KohziYWMK3pPgWL8rAuetR4g34ydegZ6ZAKLk1h4r, confirmed)
+PASS  1-7. setup confirmed on-chain
+        vaultBalance: 100.000000 FUSE-DEV
+        policy: 7PFuTMbpo5gmNGL5RpFmRx4aE3dSmZi5cqvLsK1m1c83
+        vault: 4JTqYBbZ2apZTottNGGUsFXxu52XrfikkuAkiw5hSWHa
+        mint: 3bjmigWapTwBkVYaK1D8rpLzLgqANMwpv27vbSmrEXH3
+PASS  8-9. agent pays 5 FUSE-DEV via the SDK; confirmed and persisted
+        transitions: AWAITING_SIGNATURE -> SUBMITTED -> CONFIRMED
+        signature: 34tNN9Fw3CvUw8Q955V9LaiFJFtgBATSDEarvH2JZA3ZCWbYq8T4FzhX6scf8WjLkJF58NEZZMSsgor8gCdZUhZo
+        persisted: {"state":"CONFIRMED","confirmed_signature":"34tNN9Fw3CvUw8Q955V9LaiFJFtgBATSDEarvH2JZA3ZCWbYq8T4FzhX6scf8WjLkJF58NEZZMSsgor8gCdZUhZo","receipt_verified":true}
+PASS  10. vault balance and remaining allowance updated
+        vaultBalance: 100.000000 FUSE-DEV -> 95.000000 FUSE-DEV
+        counters: spentInDay 0 -> 5000000, lifetime 0 -> 5000000
+        allowance: {"asOfUnixTimestamp":"1795818015","dayIndex":"20784","spentToday":"5000000","remainingDaily":"20000000","remainingLifetime":"95000000","maxPayableNow":"10000000","dailyWindowResetsAt":"1795824000","blockedReason":null}
+PASS  11. excessive payment (11 > 10 per payment) rejected
+        payment: e717f714-24a2-42b7-866a-a5806c7b53be
+        reason: {"code":"EXCEEDS_PER_PAYMENT_LIMIT","message":"The amount exceeds the per-payment limit","guaranteed":true}
+        signed: false
+PASS  12. unauthorized recipient rejected
+        payment: eee30b5a-88cc-4a5e-bc53-2685c1d10530
+        reason: {"code":"RECIPIENT_NOT_ALLOWED","message":"The recipient is not on the allowlist","guaranteed":true}
+        balancesUnchanged: true
+PASS  13. direct program call with the agent key (no API) to the attacker fails ON-CHAIN
+        signature: 3us4P4McGGrHLNVpQr8wkfQmQbbe1hDLmwKzuXTKTEvowNK4S2KbQRX1Q8uzKBCV9fy7CHZ7UpjNXbZ9tuyv7pfJ
+        programError: RecipientNotAllowed
+        before: {"vault":"95000000","merchant":"5000000","attacker":"0","spentInDay":"5000000","lifetimeSpent":"5000000","paymentCount":"1","policyStatus":"active"}
+        after: {"vault":"95000000","merchant":"5000000","attacker":"0","spentInDay":"5000000","lifetimeSpent":"5000000","paymentCount":"1","policyStatus":"active"}
+PASS  14. duplicate logical payment cannot settle twice (API retry + direct replay with fresh blockhash)
+        apiRetry: same payment 8c3c2cda-b9fb-4cb6-9f23-ce8e815f1fad; settled once (1.000000 FUSE-DEV); conflicting reuse -> IDEMPOTENCY_CONFLICT
+        directReplaySignature: 5XZ32yQmnRSWpYJ8WedYEjnWHJnenuFmiokdDrw9c2M9AVgdbLUi3K87JtkoKg9eHirEofWz9fjKbryFhNpzTBLK
+        directReplayError: PaymentAlreadyProcessed
+PASS  15. owner revokes the agent's on-chain authority (confirmed)
+        signature: 5dJAS4FkigYh4oANy5tDo6US33zDobe8SkU9VRfsG8YkdZX5CLPXEqvd6maTvYAw8ttVauhnbsLVfPi12EWfh3w1
+        policyStatus: revoked
+PASS  16. otherwise-valid payment after confirmed revocation fails (API and on-chain)
+        api: {"status":"blocked","reason":{"code":"AGENT_REVOKED","message":"The agent's authorization has been revoked","guaranteed":true}}
+        directSignature: 4FPKzTqoqgVAKRoGJixSsczaRiY24fffu6SPeR6ikdKpAqcEUwk8mg6epD96ScmSekZaai7XgbcEErME8YFrtFqp
+        directError: AgentRevoked
+        balancesUnchanged: true
+
+Final: vault 94.000000 FUSE-DEV, merchant 6.000000 FUSE-DEV, attacker 0.000000 FUSE-DEV, lifetimeSpent 6000000, payments 2, policy revoked
+ALL 16 STEPS PASSED

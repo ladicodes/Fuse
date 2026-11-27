@@ -1,0 +1,125 @@
+{
+  "generatedAt": "2026-11-27T22:20:19.336Z",
+  "environment": "local solana-test-validator + PostgreSQL 16 + Fuse API + @fuse/sdk (not devnet)",
+  "allPassed": true,
+  "steps": [
+    {
+      "step": "1-7. setup confirmed on-chain",
+      "ok": true,
+      "vaultBalance": "100.000000 FUSE-DEV",
+      "policy": "7PFuTMbpo5gmNGL5RpFmRx4aE3dSmZi5cqvLsK1m1c83",
+      "vault": "4JTqYBbZ2apZTottNGGUsFXxu52XrfikkuAkiw5hSWHa",
+      "mint": "3bjmigWapTwBkVYaK1D8rpLzLgqANMwpv27vbSmrEXH3"
+    },
+    {
+      "step": "8-9. agent pays 5 FUSE-DEV via the SDK; confirmed and persisted",
+      "ok": true,
+      "transitions": "AWAITING_SIGNATURE -> SUBMITTED -> CONFIRMED",
+      "signature": "34tNN9Fw3CvUw8Q955V9LaiFJFtgBATSDEarvH2JZA3ZCWbYq8T4FzhX6scf8WjLkJF58NEZZMSsgor8gCdZUhZo",
+      "persisted": {
+        "state": "CONFIRMED",
+        "confirmed_signature": "34tNN9Fw3CvUw8Q955V9LaiFJFtgBATSDEarvH2JZA3ZCWbYq8T4FzhX6scf8WjLkJF58NEZZMSsgor8gCdZUhZo",
+        "receipt_verified": true
+      }
+    },
+    {
+      "step": "10. vault balance and remaining allowance updated",
+      "ok": true,
+      "vaultBalance": "100.000000 FUSE-DEV -> 95.000000 FUSE-DEV",
+      "counters": "spentInDay 0 -> 5000000, lifetime 0 -> 5000000",
+      "allowance": {
+        "asOfUnixTimestamp": "1795818015",
+        "dayIndex": "20784",
+        "spentToday": "5000000",
+        "remainingDaily": "20000000",
+        "remainingLifetime": "95000000",
+        "maxPayableNow": "10000000",
+        "dailyWindowResetsAt": "1795824000",
+        "blockedReason": null
+      }
+    },
+    {
+      "step": "11. excessive payment (11 > 10 per payment) rejected",
+      "ok": true,
+      "payment": "e717f714-24a2-42b7-866a-a5806c7b53be",
+      "reason": {
+        "code": "EXCEEDS_PER_PAYMENT_LIMIT",
+        "message": "The amount exceeds the per-payment limit",
+        "guaranteed": true
+      },
+      "signed": false
+    },
+    {
+      "step": "12. unauthorized recipient rejected",
+      "ok": true,
+      "payment": "eee30b5a-88cc-4a5e-bc53-2685c1d10530",
+      "reason": {
+        "code": "RECIPIENT_NOT_ALLOWED",
+        "message": "The recipient is not on the allowlist",
+        "guaranteed": true
+      },
+      "balancesUnchanged": true
+    },
+    {
+      "step": "13. direct program call with the agent key (no API) to the attacker fails ON-CHAIN",
+      "ok": true,
+      "signature": "3us4P4McGGrHLNVpQr8wkfQmQbbe1hDLmwKzuXTKTEvowNK4S2KbQRX1Q8uzKBCV9fy7CHZ7UpjNXbZ9tuyv7pfJ",
+      "programError": "RecipientNotAllowed",
+      "before": {
+        "vault": "95000000",
+        "merchant": "5000000",
+        "attacker": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyStatus": "active"
+      },
+      "after": {
+        "vault": "95000000",
+        "merchant": "5000000",
+        "attacker": "0",
+        "spentInDay": "5000000",
+        "lifetimeSpent": "5000000",
+        "paymentCount": "1",
+        "policyStatus": "active"
+      }
+    },
+    {
+      "step": "14. duplicate logical payment cannot settle twice (API retry + direct replay with fresh blockhash)",
+      "ok": true,
+      "apiRetry": "same payment 8c3c2cda-b9fb-4cb6-9f23-ce8e815f1fad; settled once (1.000000 FUSE-DEV); conflicting reuse -> IDEMPOTENCY_CONFLICT",
+      "directReplaySignature": "5XZ32yQmnRSWpYJ8WedYEjnWHJnenuFmiokdDrw9c2M9AVgdbLUi3K87JtkoKg9eHirEofWz9fjKbryFhNpzTBLK",
+      "directReplayError": "PaymentAlreadyProcessed"
+    },
+    {
+      "step": "15. owner revokes the agent's on-chain authority (confirmed)",
+      "ok": true,
+      "signature": "5dJAS4FkigYh4oANy5tDo6US33zDobe8SkU9VRfsG8YkdZX5CLPXEqvd6maTvYAw8ttVauhnbsLVfPi12EWfh3w1",
+      "policyStatus": "revoked"
+    },
+    {
+      "step": "16. otherwise-valid payment after confirmed revocation fails (API and on-chain)",
+      "ok": true,
+      "api": {
+        "status": "blocked",
+        "reason": {
+          "code": "AGENT_REVOKED",
+          "message": "The agent's authorization has been revoked",
+          "guaranteed": true
+        }
+      },
+      "directSignature": "4FPKzTqoqgVAKRoGJixSsczaRiY24fffu6SPeR6ikdKpAqcEUwk8mg6epD96ScmSekZaai7XgbcEErME8YFrtFqp",
+      "directError": "AgentRevoked",
+      "balancesUnchanged": true
+    }
+  ],
+  "final": {
+    "vault": "94000000",
+    "merchant": "6000000",
+    "attacker": "0",
+    "spentInDay": "6000000",
+    "lifetimeSpent": "6000000",
+    "paymentCount": "2",
+    "policyStatus": "revoked"
+  }
+}
