@@ -1,0 +1,1918 @@
+{
+  "address": "2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9",
+  "metadata": {
+    "name": "fuse",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Fuse: programmable financial firewall for autonomous AI agents"
+  },
+  "instructions": [
+    {
+      "name": "create_vault",
+      "docs": [
+        "Owner creates a vault PDA and its program-controlled token account for `mint`."
+      ],
+      "discriminator": [
+        29,
+        237,
+        247,
+        208,
+        193,
+        82,
+        54,
+        135
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "arg",
+                "path": "vault_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "docs": [
+            "Must be a classic SPL Token mint: `Account<Mint>` verifies owner == spl_token::ID."
+          ]
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116,
+                  95,
+                  116,
+                  111,
+                  107,
+                  101,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "vault_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "delegate_agent",
+      "docs": [
+        "Owner grants an agent signer a bounded spending policy (once per (vault, agent))."
+      ],
+      "discriminator": [
+        32,
+        179,
+        196,
+        108,
+        101,
+        41,
+        23,
+        100
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "policy",
+          "docs": [
+            "`init` fails if the PDA exists, so a (vault, agent) pair can be delegated only once.",
+            "Combined with policies never being closed, revocation is terminal and counters can",
+            "never be reset by recreating the account."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "arg",
+                "path": "agent"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "agent",
+          "type": "pubkey"
+        },
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "PolicyParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "deposit",
+      "docs": [
+        "Anyone deposits tokens of the vault mint."
+      ],
+      "discriminator": [
+        242,
+        35,
+        198,
+        137,
+        82,
+        225,
+        242,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "depositor",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116,
+                  95,
+                  116,
+                  111,
+                  107,
+                  101,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "source",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "pause_agent",
+      "discriminator": [
+        148,
+        32,
+        1,
+        26,
+        147,
+        122,
+        178,
+        140
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          },
+          "relations": [
+            "policy"
+          ]
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "policy.agent",
+                "account": "AgentPolicy"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "pause_vault",
+      "discriminator": [
+        250,
+        6,
+        228,
+        57,
+        6,
+        104,
+        19,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "pay",
+      "docs": [
+        "Agent-signed, policy-checked SPL token payment from the vault."
+      ],
+      "discriminator": [
+        119,
+        18,
+        216,
+        65,
+        192,
+        117,
+        122,
+        220
+      ],
+      "accounts": [
+        {
+          "name": "agent",
+          "docs": [
+            "The delegated agent signer."
+          ],
+          "signer": true,
+          "relations": [
+            "policy"
+          ]
+        },
+        {
+          "name": "payer",
+          "docs": [
+            "Pays the receipt rent and (usually) the transaction fee. May be the agent itself or a",
+            "relayer; it gains no authority."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          },
+          "relations": [
+            "policy"
+          ]
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "agent"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "policy"
+          ]
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116,
+                  95,
+                  116,
+                  111,
+                  107,
+                  101,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "recipient_token_account",
+          "writable": true
+        },
+        {
+          "name": "receipt",
+          "docs": [
+            "which creates it. Existing receipts make the payment fail (replay protection)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  99,
+                  101,
+                  105,
+                  112,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "arg",
+                "path": "payment_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "payment_id",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "resume_agent",
+      "discriminator": [
+        124,
+        252,
+        120,
+        140,
+        221,
+        125,
+        85,
+        247
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          },
+          "relations": [
+            "policy"
+          ]
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "policy.agent",
+                "account": "AgentPolicy"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "resume_vault",
+      "discriminator": [
+        68,
+        98,
+        85,
+        13,
+        31,
+        76,
+        166,
+        50
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "revoke_agent",
+      "docs": [
+        "Terminal revocation of an agent's authority."
+      ],
+      "discriminator": [
+        227,
+        60,
+        209,
+        125,
+        240,
+        117,
+        163,
+        73
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          },
+          "relations": [
+            "policy"
+          ]
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "policy.agent",
+                "account": "AgentPolicy"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "update_policy",
+      "docs": [
+        "Owner replaces policy configuration; counters are never touched."
+      ],
+      "discriminator": [
+        212,
+        245,
+        246,
+        7,
+        163,
+        151,
+        18,
+        57
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          },
+          "relations": [
+            "policy"
+          ]
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "policy.agent",
+                "account": "AgentPolicy"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "PolicyParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "docs": [
+        "Owner withdraws to any token account of the vault mint."
+      ],
+      "discriminator": [
+        183,
+        18,
+        70,
+        156,
+        148,
+        109,
+        161,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.owner",
+                "account": "Vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.vault_id",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116,
+                  95,
+                  116,
+                  111,
+                  107,
+                  101,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AgentPolicy",
+      "discriminator": [
+        148,
+        193,
+        218,
+        129,
+        21,
+        96,
+        195,
+        77
+      ]
+    },
+    {
+      "name": "Vault",
+      "discriminator": [
+        211,
+        8,
+        232,
+        43,
+        2,
+        152,
+        117,
+        119
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AgentDelegated",
+      "discriminator": [
+        223,
+        238,
+        63,
+        220,
+        81,
+        71,
+        220,
+        72
+      ]
+    },
+    {
+      "name": "AgentStatusChanged",
+      "discriminator": [
+        210,
+        74,
+        73,
+        158,
+        205,
+        28,
+        137,
+        178
+      ]
+    },
+    {
+      "name": "Deposited",
+      "discriminator": [
+        111,
+        141,
+        26,
+        45,
+        161,
+        35,
+        100,
+        57
+      ]
+    },
+    {
+      "name": "PaymentExecuted",
+      "discriminator": [
+        153,
+        165,
+        141,
+        18,
+        246,
+        20,
+        204,
+        227
+      ]
+    },
+    {
+      "name": "PolicyUpdated",
+      "discriminator": [
+        225,
+        112,
+        112,
+        67,
+        95,
+        236,
+        245,
+        161
+      ]
+    },
+    {
+      "name": "VaultCreated",
+      "discriminator": [
+        117,
+        25,
+        120,
+        254,
+        75,
+        236,
+        78,
+        115
+      ]
+    },
+    {
+      "name": "VaultStatusChanged",
+      "discriminator": [
+        154,
+        211,
+        55,
+        218,
+        107,
+        9,
+        239,
+        215
+      ]
+    },
+    {
+      "name": "Withdrawn",
+      "discriminator": [
+        20,
+        89,
+        223,
+        198,
+        194,
+        124,
+        219,
+        13
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "UnsupportedAccountVersion",
+      "msg": "Account layout version is not supported by this program"
+    },
+    {
+      "code": 6001,
+      "name": "NotVaultOwner",
+      "msg": "Signer is not the vault owner"
+    },
+    {
+      "code": 6002,
+      "name": "VaultPaused",
+      "msg": "Vault is paused"
+    },
+    {
+      "code": 6003,
+      "name": "VaultNotPaused",
+      "msg": "Vault is not paused"
+    },
+    {
+      "code": 6004,
+      "name": "AgentPaused",
+      "msg": "Agent authorization is paused"
+    },
+    {
+      "code": 6005,
+      "name": "AgentNotPaused",
+      "msg": "Agent authorization is not paused"
+    },
+    {
+      "code": 6006,
+      "name": "AgentRevoked",
+      "msg": "Agent authorization has been revoked (terminal)"
+    },
+    {
+      "code": 6007,
+      "name": "AuthorizationNotYetValid",
+      "msg": "Agent authorization is not yet valid"
+    },
+    {
+      "code": 6008,
+      "name": "AuthorizationExpired",
+      "msg": "Agent authorization has expired"
+    },
+    {
+      "code": 6009,
+      "name": "ZeroAmount",
+      "msg": "Payment amount must be greater than zero"
+    },
+    {
+      "code": 6010,
+      "name": "ExceedsPerPaymentLimit",
+      "msg": "Payment exceeds the per-payment limit"
+    },
+    {
+      "code": 6011,
+      "name": "ExceedsDailyLimit",
+      "msg": "Payment exceeds the remaining daily allowance"
+    },
+    {
+      "code": 6012,
+      "name": "ExceedsLifetimeLimit",
+      "msg": "Payment exceeds the remaining lifetime allowance"
+    },
+    {
+      "code": 6013,
+      "name": "RecipientNotAllowed",
+      "msg": "Recipient is not on the policy allowlist"
+    },
+    {
+      "code": 6014,
+      "name": "InvalidRecipientAccount",
+      "msg": "Recipient token account is not acceptable"
+    },
+    {
+      "code": 6015,
+      "name": "InsufficientVaultBalance",
+      "msg": "Vault balance is insufficient"
+    },
+    {
+      "code": 6016,
+      "name": "MintMismatch",
+      "msg": "Token mint does not match the vault mint"
+    },
+    {
+      "code": 6017,
+      "name": "ArithmeticOverflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6018,
+      "name": "InvalidPolicyLimits",
+      "msg": "Policy limits are invalid"
+    },
+    {
+      "code": 6019,
+      "name": "InvalidValidityWindow",
+      "msg": "Authorization validity window is invalid"
+    },
+    {
+      "code": 6020,
+      "name": "AllowlistTooLong",
+      "msg": "Allowlist exceeds the maximum length"
+    },
+    {
+      "code": 6021,
+      "name": "AllowlistDuplicate",
+      "msg": "Allowlist contains a duplicate entry"
+    },
+    {
+      "code": 6022,
+      "name": "InvalidAllowlistEntry",
+      "msg": "Allowlist contains an invalid entry"
+    },
+    {
+      "code": 6023,
+      "name": "InvalidRecipientMode",
+      "msg": "Recipient mode and allowlist are inconsistent"
+    },
+    {
+      "code": 6024,
+      "name": "InvalidAgent",
+      "msg": "Agent signer is not acceptable (owner, vault or default key)"
+    },
+    {
+      "code": 6025,
+      "name": "UnsupportedOperation",
+      "msg": "Operation is not supported by this policy or program"
+    },
+    {
+      "code": 6026,
+      "name": "InvalidPaymentId",
+      "msg": "Payment id must not be all zeros"
+    },
+    {
+      "code": 6027,
+      "name": "PaymentAlreadyProcessed",
+      "msg": "A payment with this id has already been processed for this vault"
+    },
+    {
+      "code": 6028,
+      "name": "PolicyVaultMismatch",
+      "msg": "Policy does not belong to this vault"
+    },
+    {
+      "code": 6029,
+      "name": "PolicyAgentMismatch",
+      "msg": "Policy does not belong to this agent"
+    },
+    {
+      "code": 6030,
+      "name": "InvalidVaultTokenAccount",
+      "msg": "Vault token account is not the vault's token account"
+    },
+    {
+      "code": 6031,
+      "name": "InvalidSourceAccount",
+      "msg": "Source token account is not acceptable"
+    },
+    {
+      "code": 6032,
+      "name": "PolicyVersionOverflow",
+      "msg": "Policy version overflow"
+    },
+    {
+      "code": 6033,
+      "name": "VaultAlreadyPaused",
+      "msg": "Vault is already paused"
+    },
+    {
+      "code": 6034,
+      "name": "AgentAlreadyPaused",
+      "msg": "Agent authorization is already paused"
+    }
+  ],
+  "types": [
+    {
+      "name": "AgentDelegated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "agent",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AgentPolicy",
+      "docs": [
+        "Delegated spending authority of one agent signer over one vault.",
+        "PDA: [\"policy\", vault, agent_signer]. Never closed (D-014)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "agent",
+            "docs": [
+              "The delegated Ed25519 signer. Binding is enforced by the PDA seeds and `has_one`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "docs": [
+              "Allowed mint (always equal to the vault mint; checked on every payment)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "AgentStatus"
+              }
+            }
+          },
+          {
+            "name": "operations",
+            "docs": [
+              "Bitmask of permitted operations (OPERATION_* constants)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "policy_version",
+            "docs": [
+              "Incremented on every owner policy update (starts at 1)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "max_per_payment",
+            "type": "u64"
+          },
+          {
+            "name": "daily_limit",
+            "type": "u64"
+          },
+          {
+            "name": "lifetime_limit",
+            "type": "u64"
+          },
+          {
+            "name": "valid_from",
+            "docs": [
+              "Authorization is valid for `valid_from <= now < valid_until` (Clock sysvar, seconds)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "valid_until",
+            "type": "i64"
+          },
+          {
+            "name": "recipient_mode",
+            "type": {
+              "defined": {
+                "name": "RecipientMode"
+              }
+            }
+          },
+          {
+            "name": "allowlist",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "day_index",
+            "docs": [
+              "UTC day index (unix_timestamp / 86_400) that `spent_in_day` refers to."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "spent_in_day",
+            "type": "u64"
+          },
+          {
+            "name": "lifetime_spent",
+            "docs": [
+              "Total ever paid under this delegation. Never decreases."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "payment_count",
+            "type": "u64"
+          },
+          {
+            "name": "last_payment_at",
+            "type": "i64"
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "updated_at",
+            "type": "i64"
+          },
+          {
+            "name": "revoked_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AgentStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Paused"
+          },
+          {
+            "name": "Revoked"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AgentStatusChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "agent",
+            "type": "pubkey"
+          },
+          {
+            "name": "status",
+            "docs": [
+              "0 = active, 1 = paused, 2 = revoked"
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Deposited",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "depositor",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PaymentExecuted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "agent",
+            "type": "pubkey"
+          },
+          {
+            "name": "receipt",
+            "type": "pubkey"
+          },
+          {
+            "name": "payment_id",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "recipient_token_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "recipient_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "spent_in_day",
+            "type": "u64"
+          },
+          {
+            "name": "lifetime_spent",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolicyParams",
+      "docs": [
+        "Owner-supplied policy configuration (used by `delegate_agent` and `update_policy`)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "max_per_payment",
+            "type": "u64"
+          },
+          {
+            "name": "daily_limit",
+            "type": "u64"
+          },
+          {
+            "name": "lifetime_limit",
+            "type": "u64"
+          },
+          {
+            "name": "valid_from",
+            "type": "i64"
+          },
+          {
+            "name": "valid_until",
+            "docs": [
+              "Exclusive. Use `i64::MAX` for \"no expiry\"."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "recipient_mode",
+            "type": {
+              "defined": {
+                "name": "RecipientMode"
+              }
+            }
+          },
+          {
+            "name": "allowlist",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "operations",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolicyUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "policy_version",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RecipientMode",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Allowlist"
+          },
+          {
+            "name": "Unrestricted"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Vault",
+      "docs": [
+        "A program-controlled vault holding exactly one SPL Token (classic) mint.",
+        "PDA: [\"vault\", owner, vault_id.to_le_bytes()]."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "token_bump",
+            "type": "u8"
+          },
+          {
+            "name": "owner",
+            "docs": [
+              "Human-controlled authority: the only key that can withdraw or administer policies."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "vault_id",
+            "docs": [
+              "Owner-chosen identifier, unique per owner."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "token_account",
+            "docs": [
+              "PDA [\"vault_token\", vault] whose SPL authority is this vault PDA."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "VaultStatus"
+              }
+            }
+          },
+          {
+            "name": "delegation_count",
+            "docs": [
+              "Number of delegations ever created (monotonic; informational)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "updated_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VaultCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault_id",
+            "type": "u64"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "token_account",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VaultStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Paused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VaultStatusChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Withdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "destination",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ],
+  "constants": [
+    {
+      "name": "ACCOUNT_VERSION",
+      "docs": [
+        "Layout version written into every account. Instructions reject other versions."
+      ],
+      "type": "u8",
+      "value": "1"
+    },
+    {
+      "name": "MAX_ALLOWLIST_ENTRIES",
+      "docs": [
+        "`MAX_ALLOWLIST` exported to the IDL (IDL constants cannot be `usize`)."
+      ],
+      "type": "u8",
+      "value": "10"
+    },
+    {
+      "name": "OPERATION_SPL_TRANSFER",
+      "docs": [
+        "Operation bit: SPL Token (classic) transfer from the vault. The only operation supported."
+      ],
+      "type": "u8",
+      "value": "1"
+    },
+    {
+      "name": "POLICY_SEED",
+      "docs": [
+        "PDA seed for `AgentPolicy`: [\"policy\", vault, agent_signer]."
+      ],
+      "type": "bytes",
+      "value": "[112, 111, 108, 105, 99, 121]"
+    },
+    {
+      "name": "RECEIPT_SEED",
+      "docs": [
+        "PDA seed for `PaymentReceipt`: [\"receipt\", vault, payment_id (32 bytes)]."
+      ],
+      "type": "bytes",
+      "value": "[114, 101, 99, 101, 105, 112, 116]"
+    },
+    {
+      "name": "SECONDS_PER_DAY",
+      "docs": [
+        "Length of a fixed UTC day in seconds. Spending windows are calendar days in UTC",
+        "(`floor(unix_timestamp / 86_400)`), NOT rolling 24-hour windows."
+      ],
+      "type": "i64",
+      "value": "86400"
+    },
+    {
+      "name": "VAULT_SEED",
+      "docs": [
+        "PDA seed for `Vault`: [\"vault\", owner, vault_id (u64 little-endian)]."
+      ],
+      "type": "bytes",
+      "value": "[118, 97, 117, 108, 116]"
+    },
+    {
+      "name": "VAULT_TOKEN_SEED",
+      "docs": [
+        "PDA seed for the vault's SPL token account: [\"vault_token\", vault]."
+      ],
+      "type": "bytes",
+      "value": "[118, 97, 117, 108, 116, 95, 116, 111, 107, 101, 110]"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@fuse/program-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed @solana/kit client for the Fuse Solana program (Codama-generated from the Anchor IDL) plus PDA, payment-id, receipt and error helpers.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "source": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "idl"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "generate": "node scripts/generate.mjs"
+  },
+  "devDependencies": {
+    "@codama/nodes-from-anchor": "1.5.6",
+    "@codama/renderers-js": "2.9.1",
+    "codama": "1.11.0"
+  },
+  "dependencies": {
+    "@solana-program/system": "0.16.0",
+    "@solana-program/token": "0.18.0",
+    "@solana/kit": "8.6.0"
+  }
+}
