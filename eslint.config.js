@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "database/migrations/**", "coverage/**", "target/**"],
+    ignores: ["**/dist/**", "**/node_modules/**", "database/migrations/**", "coverage/**", "target/**", "packages/program-client/src/generated/**", "packages/program-client/scripts/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
@@ -12,7 +12,7 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.node },
       parserOptions: {
-        project: ["./apps/api/tsconfig.test.json"],
+        project: ["./tsconfig.check.json", "./packages/program-client/tsconfig.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },

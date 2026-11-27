@@ -17,8 +17,17 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          include: ["packages/*/src/**/*.test.ts", "apps/api/tests/unit/**/*.test.ts"],
+          include: ["packages/shared/src/**/*.test.ts", "apps/api/tests/unit/**/*.test.ts"],
           environment: "node",
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "program",
+          include: ["tests/program/**/*.test.ts"],
+          environment: "node",
+          testTimeout: 60_000,
         },
       },
       {
