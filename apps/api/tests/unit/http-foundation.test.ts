@@ -165,6 +165,16 @@ describe("HTTP foundation (no database)", () => {
     expect(String(put.headers["access-control-allow-methods"])).toContain("PUT");
   });
 
+  it("applies the stricter cost limit to dry-run endpoints that may call the AI provider (F5-01)", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 32; i += 1) {
+      const response = await app.inject({ method: "POST", url: "/api/v1/transactions/validate", remoteAddress: "10.9.9.9", headers: { authorization: "Bearer fuse_ak_aaaaaaaaaaaa_x" }, payload: {} });
+      statuses.push(response.statusCode);
+    }
+    expect(statuses.slice(0, 30).every((status) => status !== 429)).toBe(true);
+    expect(statuses.slice(30)).toEqual([429, 429]);
+  });
+
   it("publishes an OpenAPI 3.1 document covering every Part 1 route", async () => {
     const response = await app.inject({ method: "GET", url: "/docs/json" });
     expect(response.statusCode).toBe(200);

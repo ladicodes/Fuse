@@ -161,6 +161,8 @@ export class DashboardService {
       generatedAt: this.clock.now().toISOString(),
       range: { from: range.from?.toISOString() ?? null, to: range.to?.toISOString() ?? null },
       chain: { available: live.available, slot: live.slot },
+      // Live sections read at most 500 vaults / 2000 delegations per call (F5-02): flagged, never silent.
+      truncated: vaultRows.length >= 500 || policyRows.length >= 2000,
       securityMode: settings.mode,
       agents: {
         total: agentCounts.reduce((sum, row) => sum + row.n, 0),

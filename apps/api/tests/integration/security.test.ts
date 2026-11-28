@@ -175,6 +175,44 @@ describe("security settings, incidents and research (real PostgreSQL)", () => {
     });
   });
 
+  describe("adversarial probes (Part 5 review)", () => {
+    it("an agent cannot make the engine analyse — or learn about — another agent's research", async () => {
+      // (Inserted directly: the research endpoint's per-IP limit was exhausted by an earlier test.)
+      const [doc] = await h.db.handle.sql<{ id: string }[]>`
+        INSERT INTO research_documents (organization_id, agent_id, url, provenance, content, content_sha256, truncated, fetched_at)
+        VALUES (${t.outsiderOrgId}, ${t.outsiderAgentId}, 'fixture://vendor-pricing', 'fixture', 'x', ${"0".repeat(64)}, false, now()) RETURNING id`;
+      const engine = servicesOf(h.app).security.engine;
+      await expect(
+        engine.assess({
+          organizationId: t.orgId,
+          agentId: t.agentId,
+          vaultId: crypto.randomUUID(),
+          recipient: "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
+          mint: "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
+          amount: 1n,
+          purpose: "x",
+          idempotencyKey: "probe",
+          context: { researchIds: [doc?.id ?? ""] },
+          policy: null,
+          allowance: null,
+          policyViolation: null,
+        }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
+
+    it("emergency stop: outsiders get 404, agents 403; operators may stop (containment) but not re-enable", async () => {
+      const path = `/api/v1/agents/${t.agentId}/emergency-stop`;
+      expect((await call(h.app, "POST", path, { token: t.outsider.token, body: { onchainAction: "none" } })).status).toBe(404);
+      expect((await call(h.app, "POST", path, { token: agentKey, body: { onchainAction: "none" } })).status).toBe(403);
+      const stop = await call(h.app, "POST", path, { token: t.operator.token, body: { onchainAction: "pause" } });
+      expect(stop.status).toBe(200);
+      expect(stop.body.data).toMatchObject({ backend: { agentStatus: "disabled", effective: true }, onchain: [] });
+      expect((await call(h.app, "GET", "/api/v1/agent/me", { token: agentKey })).body.error.code).toBe("AGENT_DISABLED");
+      expect((await call(h.app, "PATCH", `/api/v1/agents/${t.agentId}`, { token: t.operator.token, body: { status: "active" } })).status).toBe(403);
+      expect((await call(h.app, "PATCH", `/api/v1/agents/${t.agentId}`, { token: t.owner.token, body: { status: "active" } })).status).toBe(200);
+    });
+  });
+
   describe("operational hardening", () => {
     it("purges expired sessions and challenges after the retention window but keeps wallet-proof challenges", async () => {
       const before = await h.db.handle.sql<{ s: number; c: number }[]>`SELECT (SELECT count(*)::int FROM user_sessions) AS s, (SELECT count(*)::int FROM wallet_challenges) AS c`;

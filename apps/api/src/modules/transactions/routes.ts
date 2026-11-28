@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { RouteContext, ZodApp } from "../../app-types.js";
 import { PAYMENT_STATES, type TransactionAttempt, type TransactionRequest } from "../../db/schema.js";
 import { agentOf } from "../../plugins/authentication.js";
+import { costlyRateLimit } from "../../plugins/security.js";
 import { AppError } from "../../shared/errors.js";
 import { decodeCursor, paginationQuery } from "../../shared/pagination.js";
 import { envelope, idParams, pageEnvelope, positiveBaseUnits, solanaAddress, standardErrors, toIso, toIsoOrNull, uuid } from "../../shared/schemas.js";
@@ -157,6 +158,8 @@ export function registerTransactionRoutes(app: ZodApp, ctx: RouteContext): void 
           ...standardErrors,
         },
       },
+      // Dry runs may invoke the AI provider: same stricter limit as /security/analyze (F5-01).
+      config: costlyRateLimit(ctx.config),
       preHandler: guards.requireAgent,
     },
     async (request) => {
