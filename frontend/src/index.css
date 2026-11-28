@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ---------- Color roles (light first) ---------- */
+:root {
+  color-scheme: light;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --raised: #eceef2;
+  --line: #e2e5ea;
+  --line-strong: #cdd2da;
+  --fg: #111318;
+  --muted: #555b67;
+  --faint: #6c7280;
+  --tint: #111318;
+
+  --accent: #ffb020; /* fills only: primary action, hero mark */
+  --accent-ink: #8a5300; /* accent used as text on surfaces */
+  --accent-soft: #fff3d6;
+  --on-accent: #111318;
+
+  --ok: #087f5b;
+  --ok-soft: #e4f5ee;
+  --bad: #c9213f;
+  --bad-soft: #fcebee;
+  --on-bad: #ffffff;
+  --hold: #5140c8;
+  --hold-soft: #eeecff;
+
+  --card-shadow: 0 1px 2px rgb(17 19 24 / 0.04), 0 6px 20px -12px rgb(17 19 24 / 0.12);
+  --grid-line: rgb(17 19 24 / 0.05);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0c10;
+  --surface: #13151b;
+  --raised: #1b1e26;
+  --line: #262a33;
+  --line-strong: #363b46;
+  --fg: #f2f3f5;
+  --muted: #a3a9b6;
+  --faint: #8b919e;
+  --tint: #ffffff;
+
+  --accent: #ffb020;
+  --accent-ink: #ffbe4d;
+  --accent-soft: #2a1e08;
+  --on-accent: #111318;
+
+  --ok: #3ddc9f;
+  --ok-soft: #0d2a20;
+  --bad: #ff5c78;
+  --bad-soft: #34121a;
+  --on-bad: #1a0509;
+  --hold: #a89cff;
+  --hold-soft: #1f1b3d;
+
+  --card-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset;
+  --grid-line: rgb(255 255 255 / 0.05);
+}
+
+@theme inline {
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-tint: var(--tint);
+
+  --color-fuse: var(--accent);
+  --color-fuse-ink: var(--accent-ink);
+  --color-fuse-dim: var(--accent-soft);
+  --color-on-fuse: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-ok-dim: var(--ok-soft);
+  --color-bad: var(--bad);
+  --color-bad-dim: var(--bad-soft);
+  --color-on-bad: var(--on-bad);
+  --color-hold: var(--hold);
+  --color-hold-dim: var(--hold-soft);
+
+  --shadow-card: var(--card-shadow);
+}
+
+@theme {
+  /* Type scale. Display sizes are fluid so full-width layouts stay balanced. */
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 1rem;
+  --text-hero: clamp(2.25rem, 4.2vw, 4rem);
+  --text-hero--line-height: 1.05;
+  --text-title: clamp(1.75rem, 2.6vw, 2.5rem);
+  --text-title--line-height: 1.1;
+  --text-figure: clamp(2.5rem, 4vw, 3.75rem);
+  --text-figure--line-height: 1;
+
+  --tracking-display: -0.035em;
+
+  --radius-card: 1rem;
+  --radius-slab: 1.5rem;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+@layer components {
+  /* Faint blueprint grid: the one background texture, used on hero surfaces only. */
+  .grid-field {
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+}
+
+.caret::after {
+  content: "▍";
+  margin-left: 2px;
+  color: var(--accent-ink);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .caret::after { animation: none; }
+}
+
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
