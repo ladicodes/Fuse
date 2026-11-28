@@ -6,18 +6,20 @@
 
 | Field | Value |
 |---|---|
-| Current stage | Parts 2 and 3 — implementation finished |
-| Current stage state | Parts 2 and 3 complete and internally verified; awaiting independent review |
-| Completed stages | Part 1; Part 2 (internal gate passed); Part 3 |
-| Approved stages | **Part 1** only (Parts 2–3 were authorized to be implemented, not yet approved) |
-| Pending stages | Part 4, Part 5 (**not authorized**) |
-| Next authorized action | **None.** Wait for independent review of Parts 2–3 and explicit approval. Part 4 must not be started. |
+| Current stage | Part 4 — AI Security Engine, Incident Management and Dashboard APIs (in progress) |
+| Current stage state | Part 4 in progress; Part 5 authorized to follow automatically once Part 4 passes its internal gate |
+| Completed stages | Part 1; Part 2; Part 3 |
+| Approved stages | **Part 1, Part 2, Part 3** |
+| Pending stages | Part 4, Part 5 (both authorized) |
+| Next authorized action | Implement Part 4; on passing its internal gate (docs/evidence/PART_4_REPORT.md), implement Part 5. No deployment, push, PR or merge without explicit authorization. |
 | Git | Branch `feat/parts-2-3-protocol` (from `feat/part-1-foundation`). Commits: `0dd756e` approval record, `23c9cdc` program + client, `90fd083` Part 2 foundation/report, `de2ce8a` Part 3. No remote; nothing pushed; nothing merged; no deployment. |
 
 ## Approval log
 
 | Date | Stage | Decision | Recorded by |
 |---|---|---|---|
+| 2026-11-28 | Parts 2 and 3 | **Approved** after independent report-level review (271 passing tests, 16-step e2e demo, 11 rejected compromised-signer attacks, concurrency, replay protection, reconciliation, SDK). | Claude (per user instruction) |
+| 2026-11-28 | Parts 4 and 5 | **Authorized** together: complete Part 4 and its internal gate (report `docs/evidence/PART_4_REPORT.md`), then Part 5 automatically. External deployment, mainnet, pushes, PRs and merges remain unauthorized. | Claude (per user instruction) |
 | 2026-11-27 | Part 1 | **Approved** after independent report-level review. All Part 1 decisions approved (native wallet auth D-004, TypeScript 6.0.3 D-002, signer-key proof of possession D-008, terminal revocation and fixed UTC-day windows D-014/D-017). Receipt-PDA replay protection (D-014) approved subject to secure replay protection and account lifecycle management. | Claude (per user instruction) |
 | 2026-11-27 | Parts 2 and 3 | **Authorized** together: complete Part 2, pass an internal verification gate (report in `docs/evidence/PART_2_REPORT.md`), then proceed automatically to Part 3 only if every mandatory Part 2 criterion is met. Stop on critical issues, failing mandatory tests or blockers to actual Solana execution. Part 4 must not be started. | Claude (per user instruction) |
 
