@@ -605,6 +605,8 @@ export const transactionRequests = pgTable(
       sql`${t.state} <> 'CONFIRMED' OR (${t.confirmedSignature} IS NOT NULL AND ${t.confirmedSlot} IS NOT NULL)`,
     ),
     check("transaction_requests_blocked_has_reason", sql`${t.state} <> 'BLOCKED' OR ${t.reasonCode} IS NOT NULL`),
+    check("transaction_requests_security_analysis_bounded", sql`${t.securityAnalysis} IS NULL OR pg_column_size(${t.securityAnalysis}) <= 32768`),
+    index("transaction_requests_org_state_idx").on(t.organizationId, t.state),
   ],
 );
 
@@ -688,3 +690,234 @@ export type TransactionRequest = typeof transactionRequests.$inferSelect;
 export type TransactionAttempt = typeof transactionAttempts.$inferSelect;
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 export type FailureClass = (typeof FAILURE_CLASSES)[number];
+
+// =====================================================================================
+// Part 4 — security engine, incidents, research provenance and chain-activity indexing.
+// Security decisions are BACKEND controls (heuristic); on-chain rules remain the guarantee.
+// =====================================================================================
+
+export const SECURITY_MODE_VALUES = ["deterministic_only", "advisory", "required"] as const;
+export const HEURISTIC_BLOCK_SEVERITIES = ["medium", "high", "critical", "off"] as const;
+
+/** Per-organization security configuration. Absent row = defaults from configuration. */
+export const securitySettings = pgTable(
+  "security_settings",
+  {
+    organizationId: uuid("organization_id")
+      .primaryKey()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    mode: text("mode", { enum: SECURITY_MODE_VALUES }).notNull(),
+    /** Deterministic heuristic signals at or above this severity block (all modes). */
+    heuristicBlockSeverity: text("heuristic_block_severity", { enum: HEURISTIC_BLOCK_SEVERITIES }).notNull().default("high"),
+    /** Required mode: AI risk score at or above this value blocks. */
+    aiBlockScore: integer("ai_block_score").notNull().default(70),
+    thresholds: jsonb("thresholds").$type<Record<string, unknown>>().notNull().default({}),
+    updatedByUserId: uuid("updated_by_user_id").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("security_settings_mode_valid", sql`${t.mode} IN ('deterministic_only', 'advisory', 'required')`),
+    check("security_settings_heuristic_valid", sql`${t.heuristicBlockSeverity} IN ('medium', 'high', 'critical', 'off')`),
+    check("security_settings_ai_score_range", sql`${t.aiBlockScore} BETWEEN 1 AND 100`),
+    check("security_settings_thresholds_bounded", sql`jsonb_typeof(${t.thresholds}) = 'object' AND pg_column_size(${t.thresholds}) <= 2048`),
+  ],
+);
+
+export const INCIDENT_TYPE_VALUES = [
+  "spending_limit_violation",
+  "unauthorized_recipient",
+  "revoked_agent_attempt",
+  "paused_authority_attempt",
+  "expired_authorization",
+  "invalid_mint",
+  "duplicate_payment_attempt",
+  "suspicious_payment_pattern",
+  "potential_prompt_injection",
+  "ai_flagged_payment",
+  "security_analysis_unavailable",
+  "repeated_rejected_attempts",
+  "simulation_failure",
+  "onchain_payment_failure",
+] as const;
+export const INCIDENT_SEVERITY_VALUES = ["info", "low", "medium", "high", "critical"] as const;
+export const INCIDENT_STATUS_VALUES = ["open", "acknowledged", "resolved"] as const;
+/**
+ * How the incident's underlying event was established:
+ * - deterministic_violation: a request Fuse refused because it violates the on-chain policy;
+ * - backend_blocked: a request Fuse refused on heuristic/AI grounds (on-chain would have allowed it);
+ * - ai_flagged: AI/heuristics flagged a request that Fuse still allowed (advisory);
+ * - onchain_failure: a transaction OBSERVED on-chain as failed;
+ * - simulated_demonstration: derived from controlled fixture content (labelled demo).
+ */
+export const INCIDENT_ORIGIN_VALUES = ["deterministic_violation", "backend_blocked", "ai_flagged", "onchain_failure", "simulated_demonstration"] as const;
+export const INCIDENT_SOURCE_VALUES = ["deterministic_policy", "behavioral_heuristic", "contextual_scanner", "ai_analysis", "simulation", "onchain_observation"] as const;
+
+const inList = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(", "));
+
+export const securityIncidents = pgTable(
+  "security_incidents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    agentId: uuid("agent_id").references(() => agents.id, { onDelete: "restrict" }),
+    vaultId: uuid("vault_id").references(() => vaults.id, { onDelete: "restrict" }),
+    transactionRequestId: uuid("transaction_request_id").references(() => transactionRequests.id, { onDelete: "restrict" }),
+    type: text("type", { enum: INCIDENT_TYPE_VALUES }).notNull(),
+    severity: text("severity", { enum: INCIDENT_SEVERITY_VALUES }).notNull(),
+    status: text("status", { enum: INCIDENT_STATUS_VALUES }).notNull().default("open"),
+    origin: text("origin", { enum: INCIDENT_ORIGIN_VALUES }).notNull(),
+    detectionSource: text("detection_source", { enum: INCIDENT_SOURCE_VALUES }).notNull(),
+    reasonCodes: text("reason_codes").array().notNull(),
+    title: text("title").notNull(),
+    /** Bounded, redacted evidence (never secrets, never full external documents). */
+    evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+    /** Open incidents with the same key are merged (occurrence_count) to prevent flooding. */
+    dedupKey: text("dedup_key").notNull(),
+    occurrenceCount: integer("occurrence_count").notNull().default(1),
+    /** Signature of an observed on-chain transaction, when the incident is about one. */
+    observedSignature: text("observed_signature"),
+    firstSeenAt: tz("first_seen_at").notNull(),
+    lastSeenAt: tz("last_seen_at").notNull(),
+    acknowledgedAt: tz("acknowledged_at"),
+    acknowledgedByUserId: uuid("acknowledged_by_user_id").references(() => users.id, { onDelete: "restrict" }),
+    resolvedAt: tz("resolved_at"),
+    resolvedByUserId: uuid("resolved_by_user_id").references(() => users.id, { onDelete: "restrict" }),
+    resolutionNote: text("resolution_note"),
+    createdAt: tz("created_at").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("security_incidents_open_dedup_unique").on(t.organizationId, t.dedupKey).where(sql`${t.status} <> 'resolved'`),
+    index("security_incidents_org_last_seen_idx").on(t.organizationId, t.lastSeenAt.desc(), t.id.desc()),
+    index("security_incidents_org_status_idx").on(t.organizationId, t.status, t.severity),
+    index("security_incidents_request_idx").on(t.transactionRequestId),
+    check("security_incidents_type_valid", sql`${t.type} IN (${inList(INCIDENT_TYPE_VALUES)})`),
+    check("security_incidents_severity_valid", sql`${t.severity} IN (${inList(INCIDENT_SEVERITY_VALUES)})`),
+    check("security_incidents_status_valid", sql`${t.status} IN (${inList(INCIDENT_STATUS_VALUES)})`),
+    check("security_incidents_origin_valid", sql`${t.origin} IN (${inList(INCIDENT_ORIGIN_VALUES)})`),
+    check("security_incidents_source_valid", sql`${t.detectionSource} IN (${inList(INCIDENT_SOURCE_VALUES)})`),
+    check("security_incidents_reason_codes_bounded", sql`cardinality(${t.reasonCodes}) BETWEEN 1 AND 16`),
+    check("security_incidents_title_length", sql`char_length(${t.title}) BETWEEN 1 AND 200`),
+    check("security_incidents_evidence_bounded", sql`jsonb_typeof(${t.evidence}) = 'object' AND pg_column_size(${t.evidence}) <= 8192`),
+    check("security_incidents_dedup_length", sql`char_length(${t.dedupKey}) BETWEEN 1 AND 300`),
+    check("security_incidents_occurrences_positive", sql`${t.occurrenceCount} >= 1`),
+    check("security_incidents_note_length", sql`${t.resolutionNote} IS NULL OR char_length(${t.resolutionNote}) <= 1000`),
+    check("security_incidents_resolved_consistent", sql`(${t.status} = 'resolved') = (${t.resolvedAt} IS NOT NULL)`),
+    check("security_incidents_ack_consistent", sql`${t.status} = 'open' OR ${t.acknowledgedAt} IS NOT NULL OR ${t.resolvedAt} IS NOT NULL`),
+  ],
+);
+
+/**
+ * External content retrieved for an agent, with SERVER-RECORDED provenance. The agent cannot
+ * forge provenance: "firecrawl" rows were fetched by Fuse; "fixture" rows are controlled demo
+ * content and are always labelled as such.
+ */
+export const researchDocuments = pgTable(
+  "research_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    url: text("url").notNull(),
+    provenance: text("provenance", { enum: ["firecrawl", "fixture"] }).notNull(),
+    title: text("title"),
+    content: text("content").notNull(),
+    contentSha256: text("content_sha256").notNull(),
+    truncated: boolean("truncated").notNull(),
+    sourceStatusCode: integer("source_status_code"),
+    fetchedAt: tz("fetched_at").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "research_documents_agent_organization_fk",
+      columns: [t.agentId, t.organizationId],
+      foreignColumns: [agents.id, agents.organizationId],
+    }).onDelete("restrict"),
+    index("research_documents_agent_fetched_idx").on(t.agentId, t.fetchedAt.desc()),
+    check("research_documents_provenance_valid", sql`${t.provenance} IN ('firecrawl', 'fixture')`),
+    check("research_documents_url_length", sql`char_length(${t.url}) BETWEEN 1 AND 2048`),
+    check("research_documents_title_length", sql`${t.title} IS NULL OR char_length(${t.title}) <= 300`),
+    check("research_documents_content_bounded", sql`char_length(${t.content}) <= 50000`),
+    check("research_documents_sha_format", sql`${t.contentSha256} ~ ${sql.raw(`'${HEX_32}'`)}`),
+  ],
+);
+
+/**
+ * Observed on-chain Fuse activity for Fuse-managed vaults (bounded indexer). One row per
+ * (signature, instruction index). `origin` distinguishes transactions Fuse prepared from
+ * DIRECT transactions submitted outside Fuse. Only transactions that LANDED are visible;
+ * transactions rejected before inclusion (e.g. at preflight) are never observable.
+ */
+export const chainActivity = pgTable(
+  "chain_activity",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    vaultId: uuid("vault_id").notNull(),
+    signature: text("signature").notNull(),
+    instructionIndex: integer("instruction_index").notNull(),
+    slot: bigint("slot", { mode: "bigint" }).notNull(),
+    blockTime: tz("block_time"),
+    kind: text("kind", { enum: ["payment", "failed_payment"] }).notNull(),
+    succeeded: boolean("succeeded").notNull(),
+    origin: text("origin", { enum: ["fuse", "direct"] }).notNull(),
+    transactionRequestId: uuid("transaction_request_id").references(() => transactionRequests.id, { onDelete: "restrict" }),
+    agentSigner: text("agent_signer"),
+    policyAddress: text("policy_address"),
+    receiptAddress: text("receipt_address"),
+    recipientTokenAccount: text("recipient_token_account"),
+    mint: text("mint"),
+    amount: u64("amount"),
+    paymentId: text("payment_id"),
+    programErrorCode: integer("program_error_code"),
+    programErrorName: text("program_error_name"),
+    observedAt: tz("observed_at").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "chain_activity_vault_organization_fk",
+      columns: [t.vaultId, t.organizationId],
+      foreignColumns: [vaults.id, vaults.organizationId],
+    }).onDelete("restrict"),
+    unique("chain_activity_signature_instruction_unique").on(t.signature, t.instructionIndex),
+    uniqueIndex("chain_activity_receipt_unique").on(t.receiptAddress).where(sql`${t.succeeded}`),
+    index("chain_activity_org_time_idx").on(t.organizationId, t.observedAt.desc(), t.id.desc()),
+    index("chain_activity_vault_slot_idx").on(t.vaultId, t.slot.desc()),
+    check("chain_activity_kind_valid", sql`${t.kind} IN ('payment', 'failed_payment')`),
+    check("chain_activity_origin_valid", sql`${t.origin} IN ('fuse', 'direct')`),
+    check("chain_activity_kind_consistent", sql`(${t.kind} = 'payment') = ${t.succeeded}`),
+    check("chain_activity_payment_complete", sql`NOT ${t.succeeded} OR (${t.receiptAddress} IS NOT NULL AND ${t.amount} IS NOT NULL)`),
+    check("chain_activity_amount_u64", sql`${t.amount} IS NULL OR (${t.amount} > 0 AND ${t.amount} <= ${sql.raw(U64_MAX_SQL)})`),
+    check("chain_activity_signature_format", sql`${t.signature} ~ ${sql.raw(`'${BASE58_SIGNATURE}'`)}`),
+    check("chain_activity_instruction_index_range", sql`${t.instructionIndex} BETWEEN 0 AND 255`),
+  ],
+);
+
+/** Per-vault indexer progress (restart-safe; see modules/indexer). */
+export const vaultIndexCursors = pgTable(
+  "vault_index_cursors",
+  {
+    vaultId: uuid("vault_id")
+      .primaryKey()
+      .references(() => vaults.id, { onDelete: "restrict" }),
+    /** Newest signature such that every older signature has been processed. */
+    headSignature: text("head_signature"),
+    /** Newest signature of an in-progress backfill (becomes head when the backfill completes). */
+    pendingHeadSignature: text("pending_head_signature"),
+    /** Backfill continues with signatures older than this one. */
+    backfillBeforeSignature: text("backfill_before_signature"),
+    processedCount: integer("processed_count").notNull().default(0),
+    lastRunAt: tz("last_run_at"),
+    lastError: text("last_error"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("vault_index_cursors_error_length", sql`${t.lastError} IS NULL OR char_length(${t.lastError}) <= 500`)],
+);
+
+export type SecuritySettings = typeof securitySettings.$inferSelect;
+export type SecurityIncident = typeof securityIncidents.$inferSelect;
+export type ResearchDocument = typeof researchDocuments.$inferSelect;
+export type ChainActivity = typeof chainActivity.$inferSelect;

@@ -71,6 +71,11 @@ export const ErrorCodes = {
   },
   CHAIN_ACCOUNT_INVALID: { status: 422, description: "A referenced Solana account is missing or of the wrong type" },
 
+  // Security engine and research (Part 4)
+  RESEARCH_URL_REJECTED: { status: 422, description: "The URL is not an allowed public https destination" },
+  RESEARCH_NOT_CONFIGURED: { status: 503, description: "Live external research is not configured on this server" },
+  RESEARCH_UNAVAILABLE: { status: 503, description: "The external research provider failed or timed out" },
+
   // Platform
   RATE_LIMITED: { status: 429, description: "Too many requests" },
   SERVICE_UNAVAILABLE: { status: 503, description: "A required dependency is unavailable" },
