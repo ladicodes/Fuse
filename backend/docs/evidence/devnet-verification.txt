@@ -1,0 +1,35 @@
+Fuse — devnet verification (REAL devnet transactions)
+  RPC https://api.devnet.solana.com; program 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9 (executable); funder 9LLYtcMguea26mYiwNiLFS2MdNFmDTQA48qChiyuCpgr 8.4227 SOL
+  API http://127.0.0.1:49306 (in-process, devnet RPC); AI LIVE Claude
+
+  funded owner 3eSx6GyeN4duRcjsrB5K6vTHGcRt6yTucZ5bzvCj13KJ (0.06 SOL) and agent H3y1KwYgezzDZFKHQxRvUY1RTJ3e7Hyo9gMVY6FtrbvJ (0.02 SOL): https://explorer.solana.com/tx/3v8v67GD6KKUz4dK5Z72qKfJh5cW9GtAK2v6XfbJ6vbCLwJ4nR5h7apZZ2WYfFoUHnwVPvwRAprqXo6W87U1eJ9s?cluster=devnet
+PASS  Development mint FUSE-DEV created (classic SPL Token, 6 decimals; NOT USDC); 100 minted to the owner
+        mint: FETvfKq2MpjdEu2BMQQ6HNdUh5wYSVaE64WxuWfb6YuJ
+        mintAuthority: 9LLYtcMguea26mYiwNiLFS2MdNFmDTQA48qChiyuCpgr
+        explorer: https://explorer.solana.com/address/FETvfKq2MpjdEu2BMQQ6HNdUh5wYSVaE64WxuWfb6YuJ?cluster=devnet
+PASS  Owner-signed create_vault confirmed on devnet
+        vault: EouxnntW4fad7ntpQM4uxT6LG4wDE8EJAYDCgJTknEaB
+        explorer: https://explorer.solana.com/tx/343FkqpstkBtjXUzyZZQjBW2APtH2BMYWvrbpUeht1vBe1rDjzwKvPawd14dvKjXnNr7AXqhT5q9czCrDVrY991W?cluster=devnet
+PASS  Owner deposit of 100 FUSE-DEV confirmed
+        explorer: https://explorer.solana.com/tx/4HKhiWfdUS2fLWxF2EEGJYJHKG5HxZLVsdGj8Hi8dby2mFYt69avZYnfgBxixg8PW3qhhWD8MG61Lr6TyjsnpaLt?cluster=devnet
+PASS  Agent delegated on-chain: 10 per payment, 25 daily, 100 lifetime, allowlist = [merchant]
+        policy: JAzAg4rNF2gNXAJAR5ZMvJu38Y3VG1Qb5rqJgAgSbEyF
+        explorer: https://explorer.solana.com/tx/imH2rvLg7gZmcimqX2H2bgbebXcAZ6hczjLLrwWfDHAqbj8CHFtVCjYh51x11i6Dmh6eNgZF14EzyGUZ48eieP1?cluster=devnet
+PASS  Agent payment of 5 FUSE-DEV through API + SDK — confirmed on devnet with receipt
+        security: {"mode":"advisory","decision":"allow","ai":{"availability":"available","provider":"anthropic","live":true,"riskScore":12,"recommendation":"ALLOW"}}
+        explorer: https://explorer.solana.com/tx/2zHptRp58cMtyCjkCeZNitiJeXVFeAyCTdeirGFkkmBSqF8iMAWYPwagd5nnyD8r9d2i664fsZtqu2QgUghEaNpp?cluster=devnet
+PASS  API refuses 11 > 10 per-payment limit before signing (no transaction sent)
+        reason: {"code":"EXCEEDS_PER_PAYMENT_LIMIT","message":"The amount exceeds the per-payment limit","guaranteed":true}
+PASS  Stolen agent key, direct redirect to attacker (no API) — REJECTED ON-CHAIN 6013 RecipientNotAllowed
+        explorer: https://explorer.solana.com/tx/35MDT6yBbvYPh5dx2PDLDkWPRT2yMtPM1eoTAhjvnQYkfuDMQMVERrtFG6MHwA5mE5Vqc1yMXNmMDmBESL2ozwSb?cluster=devnet
+PASS  Stolen agent key, direct 11 > 10 — REJECTED ON-CHAIN 6010 ExceedsPerPaymentLimit
+        explorer: https://explorer.solana.com/tx/5iRNwbS6P8vdFydRLUST5FLnwk7BP2nNz3E65Cj9yVA6odY2DbeP6cXc4BEFvX1mzH8W5Txyf8tgSBCdGfkScxe4?cluster=devnet
+PASS  Emergency stop: API suspended now; on-chain pause owner-signed and confirmed; direct payment then fails 6004 AgentPaused
+        pause: https://explorer.solana.com/tx/4RvSMgGtiDDnS5FW2sx4fHAbEjCZCB2Kc4s5Qv2uputLwEid73ZTAQX99xHnw5CWWXbxVS11CFN6qTKEaKRy3NKw?cluster=devnet
+        directAfterPause: https://explorer.solana.com/tx/2Q3pis5ubbTQFTNn5xivVMR6MgEWnaVUYvL5sU9tn1tp5GZ3AFVrpDgYmtfQjufC7WQNp4voES4u67FCHreLWfev?cluster=devnet
+PASS  Final balances: vault 95, merchant 5, attacker 0
+        vault: 95000000
+        vaultExplorer: https://explorer.solana.com/address/EouxnntW4fad7ntpQM4uxT6LG4wDE8EJAYDCgJTknEaB?cluster=devnet
+
+Funder spent 0.0856 SOL on this run.
+RESULT: all devnet checks passed

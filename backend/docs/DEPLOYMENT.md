@@ -1,7 +1,7 @@
 # Fuse — Devnet Readiness and Deployment Runbook
 
-**Status: devnet-READY, not devnet-DEPLOYED.** Nothing has been deployed to any public cluster.
-Deployment requires your explicit authorization. **Mainnet is out of scope**: configuration
+**Status: DEPLOYED to devnet** on 2026-11-29: program `2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9`,
+verified with real devnet transactions (`docs/evidence/DEVNET_DEPLOYMENT.md`). **Mainnet is out of scope**: configuration
 validation refuses `SOLANA_CLUSTER=mainnet`, and the preflight refuses mainnet RPC URLs.
 
 The read-only preflight was rerun on 2026-11-28; output is in `docs/evidence/devnet-preflight.txt`:
