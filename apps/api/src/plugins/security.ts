@@ -27,7 +27,7 @@ export async function registerSecurity(app: FastifyInstance, config: AppConfig):
       // Requests without an Origin header (server-to-server, curl, agents) are not CORS requests.
       callback(null, origin === undefined || allowed.has(origin));
     },
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["content-type", "authorization", "x-request-id", "idempotency-key"],
     exposedHeaders: ["x-request-id", "retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset"],
     credentials: false,
@@ -41,6 +41,14 @@ export async function registerSecurity(app: FastifyInstance, config: AppConfig):
     keyGenerator: (request) => request.ip,
     errorResponseBuilder: () => new AppError("RATE_LIMITED", "Too many requests; retry later"),
   });
+}
+
+/**
+ * Route-level config for endpoints that spend third-party quota (AI analysis, Firecrawl): a
+ * stricter per-IP limit, same window, so a compromised agent key cannot run up provider costs.
+ */
+export function costlyRateLimit(config: AppConfig): { rateLimit: { max: number; timeWindow: number } } {
+  return { rateLimit: { max: Math.max(1, Math.min(config.rateLimit.max, 30)), timeWindow: config.rateLimit.windowMs } };
 }
 
 /** Route-level config for authentication endpoints (stricter limit, same window). */

@@ -155,6 +155,14 @@ describe("HTTP foundation (no database)", () => {
       headers: { origin: "https://evil.example", "access-control-request-method": "POST" },
     });
     expect(denied.headers["access-control-allow-origin"]).toBeUndefined();
+
+    // Regression (Part 4, F4-06): the owner-only security-settings endpoint uses PUT.
+    const put = await app.inject({
+      method: "OPTIONS",
+      url: "/api/v1/organizations/00000000-0000-4000-8000-000000000000/security-settings",
+      headers: { origin: "https://app.fuse.test", "access-control-request-method": "PUT" },
+    });
+    expect(String(put.headers["access-control-allow-methods"])).toContain("PUT");
   });
 
   it("publishes an OpenAPI 3.1 document covering every Part 1 route", async () => {

@@ -220,7 +220,7 @@ export class FuseClient {
     if (options.apiKey.length === 0) throw new Error("apiKey is required");
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.programId = options.programId ?? FUSE_PROGRAM_ADDRESS;
-    this.timeoutMs = options.timeoutMs ?? 15_000;
+    this.timeoutMs = options.timeoutMs ?? 30_000;
     this.fetchImpl = options.fetch ?? fetch;
   }
 

@@ -95,7 +95,11 @@ function fence(text: string): string {
 
 export function buildPrompt(input: AiAnalysisInput): { system: string; user: string } {
   const header = JSON.stringify(
-    { payment: input.payment, policy: input.policy, declaredTask: input.task, expectedRecipient: input.expectedRecipient, deterministicSignals: input.deterministicSignals },
+    {
+      factsComputedByFuse: { payment: { amountBaseUnits: input.payment.amountBaseUnits, mint: input.payment.mint, recipient: input.payment.recipient }, policy: input.policy, deterministicSignals: input.deterministicSignals },
+      // Declared by the agent: may itself be compromised or manipulated.
+      agentDeclared: { purpose: input.payment.purpose, task: input.task, expectedRecipient: input.expectedRecipient },
+    },
     null,
     2,
   );
@@ -104,7 +108,7 @@ export function buildPrompt(input: AiAnalysisInput): { system: string; user: str
     .join("\n");
   return {
     system: SYSTEM_PROMPT,
-    user: `Proposed payment and context (trusted fields computed by Fuse):\n${header}\n\nUntrusted data consumed by the agent (${String(input.content.length)} item(s)):\n${blocks.length > 0 ? blocks : "(none)"}\n\nReturn the JSON assessment now.`,
+    user: `Proposed payment. "factsComputedByFuse" are verified facts; "agentDeclared" fields come from the agent and may be manipulated:\n${header}\n\nUntrusted data consumed by the agent (${String(input.content.length)} item(s)):\n${blocks.length > 0 ? blocks : "(none)"}\n\nReturn the JSON assessment now.`,
   };
 }
 

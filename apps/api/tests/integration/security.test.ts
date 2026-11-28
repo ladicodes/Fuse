@@ -162,6 +162,13 @@ describe("security settings, incidents and research (real PostgreSQL)", () => {
       expect((await call(h.app, "POST", "/api/v1/agent/research", { token: t.owner.token, body: { url: "fixture://vendor-pricing" } })).status).toBe(403);
     });
 
+    it("rate-limits the cost-bearing research endpoint more strictly than the global limit", async () => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 32; i += 1) statuses.push((await call(h.app, "POST", "/api/v1/agent/research", { token: agentKey, body: { url: "fixture://vendor-pricing" } })).status);
+      expect(statuses).toContain(429);
+      expect(statuses.filter((status) => status === 201).length).toBeLessThanOrEqual(30);
+    });
+
     it("reports configured integrations without secrets", async () => {
       const status = await call(h.app, "GET", "/api/v1/security/status", { token: t.owner.token });
       expect(status.body.data).toMatchObject({ ai: { configured: false, provider: null }, research: { firecrawl: "not_configured", fixtures: "enabled" } });

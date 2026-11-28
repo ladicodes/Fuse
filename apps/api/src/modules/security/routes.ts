@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { RouteContext, ZodApp } from "../../app-types.js";
 import { HEURISTIC_BLOCK_SEVERITIES, INCIDENT_STATUS_VALUES } from "../../db/schema.js";
 import { agentOf, userOf } from "../../plugins/authentication.js";
+import { costlyRateLimit } from "../../plugins/security.js";
 import { decodeCursor, paginationQuery } from "../../shared/pagination.js";
 import { envelope, idParams, isoTimestamp, pageEnvelope, standardErrors, uuid } from "../../shared/schemas.js";
 import { adminTransactionSchema } from "../onchain/routes.js";
@@ -143,6 +144,7 @@ export function registerSecurityRoutes(app: ZodApp, ctx: RouteContext): void {
         body: paymentBody.partial({ idempotencyKey: true }),
         response: { 200: envelope(z.object({ allowed: z.boolean(), reason: z.object({ code: z.string(), message: z.string(), guaranteed: z.boolean() }).nullable(), assessment: z.record(z.string(), z.unknown()) })), ...standardErrors },
       },
+      config: costlyRateLimit(ctx.config),
       preHandler: guards.requireAgent,
     },
     async (request) => {
@@ -292,6 +294,7 @@ export function registerSecurityRoutes(app: ZodApp, ctx: RouteContext): void {
           .strict(),
         response: { 201: envelope(researchSchema), ...standardErrors },
       },
+      config: costlyRateLimit(ctx.config),
       preHandler: guards.requireAgent,
     },
     async (request, reply) => {

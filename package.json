@@ -1,7 +1,7 @@
 {
   "name": "fuse",
   "private": true,
-  "description": "Fuse — a programmable financial firewall for autonomous AI agents on Solana.",
+  "description": "Fuse \u2014 a programmable financial firewall for autonomous AI agents on Solana.",
   "type": "module",
   "engines": {
     "node": ">=24.0.0"
@@ -34,6 +34,9 @@
     "test:chain": "vitest run --project chain",
     "test:e2e": "vitest run --project e2e",
     "demo:e2e": "tsx --conditions=source scripts/demo-end-to-end.ts",
+    "demo:agentic-threat": "tsx --conditions=source scripts/demo-agentic-threat.ts",
+    "demo:hackathon": "tsx --conditions=source scripts/demo-hackathon.ts",
+    "verify:live": "tsx --conditions=source scripts/verify-live-integrations.ts",
     "test:all": "npm run test:program:rust && npm run test:unit && npm run test:db && npm run test:program && npm run test:chain && npm run test:e2e"
   },
   "devDependencies": {
@@ -46,5 +49,10 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": ">=0.25.0"
+    }
   }
 }

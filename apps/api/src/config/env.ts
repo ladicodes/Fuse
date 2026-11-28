@@ -75,7 +75,8 @@ const envSchema = z
     AI_PROVIDER: z.enum(["none", "anthropic"]).default("none"),
     AI_MODEL: z.string().regex(/^[a-z0-9.-]{3,64}$/, "must be a model identifier").default("claude-opus-5-5"),
     AI_EFFORT: z.enum(["low", "medium", "high"]).default("low"),
-    AI_TIMEOUT_MS: positiveInt(1_000, 120_000).default(20_000),
+    // Must stay well below client timeouts (SDK default 30 s) so a hung provider yields a fail-closed BLOCKED, not a client timeout.
+    AI_TIMEOUT_MS: positiveInt(1_000, 60_000).default(10_000),
     AI_MAX_INPUT_CHARS: positiveInt(2_000, 100_000).default(24_000),
     ANTHROPIC_API_KEY: z.string().min(20).optional(),
     FIRECRAWL_API_KEY: z.string().min(8).optional(),
