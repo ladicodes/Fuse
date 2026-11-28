@@ -1,0 +1,9 @@
+OK    solana CLI: solana-cli 3.1.10 (src:7bc9c805; feat:1620780344, client:Agave)
+OK    anchor CLI: anchor-cli 1.2.0
+OK    program binary: 309848 bytes, sha256 1fb6d89a325f6f39d8096812f6edbb6c5842db33d370f7e7211425d26dc267e1 (build: npm run program:build, SBPF v0)
+OK    program id consistency: declare_id 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9; Anchor.toml matches
+OK    program-id keypair present (not read): target/deploy/fuse-keypair.json exists (gitignored; back it up securely — it defines the program address)
+OK    funding estimate (computed): programdata 2.1577 SOL + temporary buffer 2.1577 SOL (refunded after deploy) + program 0.00114 SOL + ~310 write txs; hold ≥ 4.9 SOL. Upgrades with --max-len 2x need about double the programdata.
+FAIL  devnet RPC reachable: fetch failed
+
+1 check(s) failed.
