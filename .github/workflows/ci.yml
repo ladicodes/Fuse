@@ -1,7 +1,14 @@
-# Fuse CI. Status: authored but NOT yet executed on GitHub (no push has been authorized).
-# Covers lint, typecheck, build, unit and PostgreSQL tests. The Solana jobs (program build with
-# Anchor 1.2 --arch v0, LiteSVM program tests, validator chain/e2e tests) require installing the
-# Agave 3.1.10 + Anchor 1.2.0 toolchain in CI and are run locally for now (docs/TEST_RESULTS.md).
+# Fuse CI. Status: authored and syntax-checked locally; NOT executed on GitHub (no push has been
+# authorized). Every command below was run locally with the same versions (docs/TEST_RESULTS.md).
+#
+# Jobs:
+#   backend  — lint, typecheck, build, unit tests, PostgreSQL integration tests, migrations, OpenAPI drift, audit
+#   program  — Rust policy units, Anchor build (SBPF v0), IDL/client drift check, LiteSVM program tests
+#   solana   — solana-test-validator RPC tests and full end-to-end tests (API + PostgreSQL + SDK)
+#
+# Toolchain pins (see docs/DECISIONS.md D-019 and "Environment versions"):
+#   Node 24, Rust 1.89.0 (rust-toolchain.toml), Agave 3.1.10, anchor-cli 1.2.0.
+# No secrets are required: AI/Firecrawl live checks are NOT part of CI (they need credentials).
 name: ci
 
 on:
@@ -16,10 +23,14 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  AGAVE_VERSION: "3.1.10"
+  ANCHOR_VERSION: "1.2.0"
+
 jobs:
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
@@ -48,7 +59,7 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
-      - name: Unit tests (no database)
+      - name: Unit tests (no database; AI provider and HTTP transports mocked where labelled)
         run: npm run test:unit
       - name: Database integration tests (real PostgreSQL 16)
         run: npm run test:db
@@ -56,3 +67,108 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: npm run db:migrate
+      - name: OpenAPI document is up to date
+        run: |
+          npm run openapi:export -w @fuse/api
+          git diff --exit-code -- docs/openapi.json
+      - name: Dependency audit (fails on high/critical)
+        run: npm audit --audit-level=high
+
+  program:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.local/share/solana
+            ~/.cache/solana
+            target
+          key: solana-${{ env.AGAVE_VERSION }}-anchor-${{ env.ANCHOR_VERSION }}-${{ hashFiles('Cargo.lock') }}
+      - name: Install Agave (Solana CLI)
+        run: |
+          if ! command -v solana >/dev/null 2>&1 && [ ! -x "$HOME/.local/share/solana/install/active_release/bin/solana" ]; then
+            sh -c "$(curl -sSfL https://release.anza.xyz/v${AGAVE_VERSION}/install)"
+          fi
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Install anchor-cli
+        run: |
+          if ! anchor --version 2>/dev/null | grep -q "${ANCHOR_VERSION}"; then
+            cargo install --git https://github.com/solana-foundation/anchor --tag "v${ANCHOR_VERSION}" anchor-cli --locked --force
+          fi
+      - run: npm ci
+      - name: Rust policy unit tests
+        run: npm run test:program:rust
+      - name: Build the program (SBPF v0, see D-019)
+        run: npm run program:build
+      - name: IDL and generated client are up to date
+        run: |
+          cp target/idl/fuse.json packages/program-client/idl/fuse.json
+          npm run program:client
+          git diff --exit-code -- packages/program-client
+      - name: Program tests (actual SVM via LiteSVM)
+        run: npm run test:program
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fuse-program
+          path: target/deploy/fuse.so
+          retention-days: 3
+
+  solana:
+    needs: program
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/share/solana
+          key: agave-${{ env.AGAVE_VERSION }}
+      - name: Install Agave (solana-test-validator)
+        run: |
+          if [ ! -x "$HOME/.local/share/solana/install/active_release/bin/solana-test-validator" ]; then
+            sh -c "$(curl -sSfL https://release.anza.xyz/v${AGAVE_VERSION}/install)"
+          fi
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: fuse-program
+          path: target/deploy
+      - run: npm ci
+      - name: Validator RPC tests (actual Solana)
+        run: npm run test:chain
+      - name: End-to-end tests (actual Solana + PostgreSQL + HTTP + SDK; AI mocked where labelled)
+        run: npm run test:e2e
+      - name: Demonstrations (local validator)
+        run: |
+          npm run demo:compromised-signer
+          npm run demo:agentic-threat

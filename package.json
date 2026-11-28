@@ -37,6 +37,8 @@
     "demo:agentic-threat": "tsx --conditions=source scripts/demo-agentic-threat.ts",
     "demo:hackathon": "tsx --conditions=source scripts/demo-hackathon.ts",
     "verify:live": "tsx --conditions=source scripts/verify-live-integrations.ts",
+    "openapi:check": "tsx --conditions=source scripts/check-openapi.ts",
+    "devnet:preflight": "tsx --conditions=source scripts/devnet-preflight.ts",
     "test:all": "npm run test:program:rust && npm run test:unit && npm run test:db && npm run test:program && npm run test:chain && npm run test:e2e"
   },
   "devDependencies": {
