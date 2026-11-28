@@ -15,8 +15,9 @@
 | Actual Solana execution | Program executed by a real SVM: LiteSVM (`program`), solana-test-validator over RPC (`chain`, `e2e`) | ✓ (Parts 2–3) |
 | End-to-end | Real HTTP API + real PostgreSQL + real validator + SDK (`e2e`) | ✓ (Part 3) |
 | Simulated RPC faults | Transport faults injected by `tests/e2e/rpc-proxy.ts` in front of the REAL validator; labelled in test names | ✓ (Part 3) |
-| Live external integration | Real third-party services (AI provider, Firecrawl, devnet) | from Part 4/5, only with credentials |
-| Mocked | Explicitly labelled; never used to claim integration | none in Part 1 |
+| Live external integration | Real third-party services (AI provider, Firecrawl, devnet) | `npm run verify:live`, only with credentials — **unverified in this environment** |
+| Mocked | Explicitly labelled; never used to claim integration | Part 4: AI provider (`ScriptedAiProvider`, `live: false`), Firecrawl HTTP transport (unit), DNS resolver (unit) |
+| Controlled fixture | Labelled demonstration content (`fixture://`, provenance `fixture`) | Part 4 research / attack harness |
 
 - No mocked database behaviour is ever presented as PostgreSQL verification; no mocked
   blockchain execution is ever presented as Solana integration.
@@ -27,7 +28,8 @@
 
 ## 2. Infrastructure
 
-- `vitest.config.ts` defines two projects: `unit` and `db`.
+- `vitest.config.ts` defines the projects `unit`, `db`, `program` (LiteSVM), `chain` and `e2e`
+  (solana-test-validator).
 - `db` global setup creates a migrated **template** database once per run; each test file clones
   it with `CREATE DATABASE … TEMPLATE` (with retry, since PostgreSQL forbids concurrent clones of
   one template) and drops it afterwards (`WITH (FORCE)`). Files run in parallel and are isolated.
@@ -73,7 +75,30 @@ Security-critical lines were deliberately broken and the relevant suite re-run t
 detect the regression (results in TEST_RESULTS.md): challenge single-use, challenge expiry, API key
 digest comparison, role permission check.
 
-## 6. Later stages
+## 6. Part 4 coverage map (spec §4.9)
+
+| Requirement | Tests |
+|---|---|
+| Deterministic security rules, risk signals | `unit/security-engine` (behavioral thresholds, scanner families, recipient checks); e2e policy-block + incidents |
+| AI output schema validation | `unit/security-engine` (valid shape + 14 rejection cases, invalid JSON, oversized) |
+| AI provider timeouts / outages / malformed | `unit/security-engine` (MOCKED: hang → deadline, outage, rate limit, configuration, refusal, schema violation); e2e required mode |
+| Required vs advisory failure behaviour | `e2e/security` (required: hang, prose, out-of-range, BLOCK → blocked; advisory: outage recorded, BLOCK flagged not blocked; deterministic_only: no call) |
+| Prompt-injection detection | `unit/security-engine` (patterns, zero-width/NFKC obfuscation); e2e poisoned fixture |
+| Security-analysis prompt injection | `unit/security-engine` (delimiter fencing, agent-declared vs facts); e2e "AI fooled" → still blocked |
+| Mode cannot be downgraded by agents | `integration/security` (operator 403, agent 403 WRONG_PRINCIPAL_TYPE); e2e strict body 400 ×3 |
+| AI cannot override on-chain policy | e2e (`EXCEEDS_PER_PAYMENT_LIMIT` with AI ALLOW, AI skipped) |
+| Incident creation, authorization, filtering | `integration/security` (dedup/flood, filters, pagination, tenant 404, agent 403, triage transitions, DB triggers/constraints, summary); e2e incident types/origins |
+| Dashboard aggregation and isolation | e2e (overview/spending/security/agents/vaults values vs live chain; outsider 404 ×6; agent 403; activity order + cursor) |
+| Emergency controls | e2e (backend effective now; on-chain prepared not effective; direct still works until owner signs; then AgentRevoked); demo step 8 (pause) |
+| SSRF protection | `unit/research` (16 URL rejections, private/mapped IP classification, DNS-resolved private addresses) |
+| Transaction orchestration ↔ security analysis | e2e (blocked requests never signed, balances unchanged, security summary on payments); full prior e2e suite unchanged |
+| External transaction visibility | e2e indexer (direct success/failure recorded, origin attribution, idempotent re-ticks) |
+| Operational | `integration/security` (session/challenge purge, pepper rotation, research rate limit); `unit/http-foundation` (CORS PUT) |
+
+Mutation checks (Part 4): owner-only mode, SSRF DNS check, schema strictness, required-mode fail
+closed, AI-cannot-suppress-heuristics — each broken deliberately and detected (TEST_RESULTS.md).
+
+## 7. Later stages
 
 Part 2 adds Rust/Anchor tests with actual SVM execution for every adversarial case, asserting
 token balances and counters unchanged on rejection. Part 3 adds fault-injection at the RPC

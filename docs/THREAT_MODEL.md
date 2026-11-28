@@ -112,18 +112,28 @@ accounts or extra instructions); idempotency keys unique per agent; no blind ret
 reconciliation via signature status and receipt PDA existence; never report CONFIRMED before the
 configured commitment; failed transactions never decrement allowances (guaranteed on-chain).
 
-### 5.6 AI security engine [P4 — planned]
+### 5.6 AI security engine [P4 — implemented; see SECURITY_ENGINE.md]
 
-External content is data, never instructions; the analysis model receives no secrets; its output
-is strictly schema-validated; malformed/timeout → fail closed in `required` mode; the model cannot
-change policies or sign. Prompt injection targeting the analyzer is tested. All AI findings are
-labelled heuristic.
+- **Bypass statement:** an attacker holding the agent's delegated signer key can bypass backend
+  AI and heuristic analysis entirely by submitting directly to the program, and remains subject to
+  the on-chain policy. AI-based blocking is not cryptographically enforced (demonstrated in
+  `demo:agentic-threat` step 5 and `tests/e2e/security.e2e.test.ts`).
+- External content is data; the analyzer receives no secrets and no tools; output is strictly
+  schema-validated; timeout/outage/invalid → fail closed in `required` mode (tested); the model
+  cannot change policies, sign or approve what deterministic rules reject (tested: AI `ALLOW`
+  does not unblock a policy violation or a high-severity scanner signal).
+- Prompt injection against the analyzer: delimiter neutralization + the structural rule that
+  AI output can only add refusals. Pattern scanning is heuristic and bypassable; not
+  statistically validated.
+- Mode downgrade by agents: impossible through the API (owner-only settings; strict bodies).
+- Incident flooding: dedup per open incident; bounded, redacted evidence.
 
-### 5.7 Webhooks / URL fetching [P4 — planned, optional]
+### 5.7 URL fetching [P4 — implemented]; webhooks [deferred]
 
-SSRF protection: scheme allow-list (https), DNS resolution and blocking of private, loopback,
-link-local and metadata ranges (incl. IPv6 and redirects), size/time limits; HMAC-signed payloads
-with timestamps and delivery ids.
+Research URLs: https only, no credentials, port 443, no IP literals or internal names, DNS must
+resolve to public addresses only (private, loopback, link-local/metadata, CGNAT, reserved and
+mapped IPv6 blocked), size and time limits, provenance recorded by the server. Residual: the
+fetch is performed by Firecrawl, whose resolver Fuse does not control. Webhooks were not built.
 
 ## 6. Off-chain status vs on-chain authority
 
@@ -133,6 +143,8 @@ with timestamps and delivery ids.
 | Disable agent (`status=disabled`) | All the agent's API keys stop working | Off-chain only |
 | Pause agent / revoke agent (P2) | Program rejects the agent's payments | **On-chain** |
 | Pause vault (P2) | Program rejects all agent payments from the vault | **On-chain** |
+| Emergency stop (P4) | Disables API access now; PREPARES on-chain pause/revoke for the owner to sign | Off-chain now; on-chain only after confirmation |
+| Security mode / AI block (P4) | Fuse refuses to prepare the payment | Off-chain only (bypassable with the signer key) |
 
 The UI, API and SDK must never present an off-chain control as an on-chain one.
 
@@ -140,8 +152,10 @@ The UI, API and SDK must never present an off-chain control as an on-chain one.
 
 - In-memory rate-limit store: limits are per process; multiple instances need a shared store.
 - Behind a proxy, `TRUST_PROXY` must be enabled or all clients share one rate-limit bucket.
-- Expired challenges and sessions are not purged yet (storage growth only; no security impact).
-- Peppers cannot be rotated without invalidating all sessions/keys (no key versioning yet).
+- Expired challenges and sessions are purged by the worker after 7 days (Part 4); challenges
+  that prove a linked wallet are retained as evidence.
+- Peppers can be rotated: the previous pepper is accepted for verification via
+  `*_PEPPER_PREVIOUS` until old sessions expire and old keys are rotated (Part 4).
 - API keys survive removal of the member who created them (by design: keys belong to agents);
   owners should rotate keys whose secret a departing member saw.
 - `x-request-id` values supplied by clients are trusted for correlation if well-formed.

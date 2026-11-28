@@ -6,13 +6,13 @@
 
 | Field | Value |
 |---|---|
-| Current stage | Part 4 — AI Security Engine, Incident Management and Dashboard APIs (in progress) |
-| Current stage state | Part 4 in progress; Part 5 authorized to follow automatically once Part 4 passes its internal gate |
-| Completed stages | Part 1; Part 2; Part 3 |
+| Current stage | Part 5 — Integration, Security Audit and Final Verification (in progress) |
+| Current stage state | Part 4 complete — internal gate passed (docs/evidence/PART_4_REPORT.md); Part 5 in progress as authorized |
+| Completed stages | Part 1; Part 2; Part 3; Part 4 (internal gate) |
 | Approved stages | **Part 1, Part 2, Part 3** |
-| Pending stages | Part 4, Part 5 (both authorized) |
+| Pending stages | Part 5 (authorized); final independent review of Parts 4–5 |
 | Next authorized action | Implement Part 4; on passing its internal gate (docs/evidence/PART_4_REPORT.md), implement Part 5. No deployment, push, PR or merge without explicit authorization. |
-| Git | Branch `feat/parts-2-3-protocol` (from `feat/part-1-foundation`). Commits: `0dd756e` approval record, `23c9cdc` program + client, `90fd083` Part 2 foundation/report, `de2ce8a` Part 3. No remote; nothing pushed; nothing merged; no deployment. |
+| Git | Branch `feat/parts-4-5-security-final` (from `feat/parts-2-3-protocol`). Part 4 commits: `44ae4da` authorization record, `ad1f648` security engine, `c744932` tests, plus the Part 4 docs/report commit. No remote; nothing pushed; nothing merged; no deployment. |
 
 ## Approval log
 
@@ -22,6 +22,14 @@
 | 2026-11-28 | Parts 4 and 5 | **Authorized** together: complete Part 4 and its internal gate (report `docs/evidence/PART_4_REPORT.md`), then Part 5 automatically. External deployment, mainnet, pushes, PRs and merges remain unauthorized. | Claude (per user instruction) |
 | 2026-11-27 | Part 1 | **Approved** after independent report-level review. All Part 1 decisions approved (native wallet auth D-004, TypeScript 6.0.3 D-002, signer-key proof of possession D-008, terminal revocation and fixed UTC-day windows D-014/D-017). Receipt-PDA replay protection (D-014) approved subject to secure replay protection and account lifecycle management. | Claude (per user instruction) |
 | 2026-11-27 | Parts 2 and 3 | **Authorized** together: complete Part 2, pass an internal verification gate (report in `docs/evidence/PART_2_REPORT.md`), then proceed automatically to Part 3 only if every mandatory Part 2 criterion is met. Stop on critical issues, failing mandatory tests or blockers to actual Solana execution. Part 4 must not be started. | Claude (per user instruction) |
+
+## Implemented functionality (Part 4)
+
+- Security engine (deterministic policy + behavioral/contextual heuristics + provider-independent AI; modes deterministic_only/advisory/required), integrated before preparation; strict payment bodies; owner-only mode.
+- Anthropic provider (unverified live — no credentials) and labelled mocked provider; Firecrawl v2 research with SSRF guard and labelled fixtures.
+- Incidents (dedup, origins, triage, summary), emergency stop, dashboard APIs (6), polling activity feed, bounded chain indexer of direct activity.
+- Pepper rotation, session/challenge purge; migrations 0006/0007; OpenAPI 60 paths; docs/SECURITY_ENGINE.md.
+- Report: `docs/evidence/PART_4_REPORT.md`; demonstration `npm run demo:agentic-threat` (8/8).
 
 ## Implemented functionality (Part 3)
 
@@ -59,13 +67,14 @@
 
 ## Test results (summary)
 
-Final cumulative run (Parts 1–3): **271 automated tests, 0 failed, 0 skipped** — Rust 9, unit 89,
-PostgreSQL 85, LiteSVM program 52, validator RPC 5, end-to-end 31. Combined demonstration 16/16,
-compromised-signer demonstration 11/11. Details: `TEST_RESULTS.md`.
+Part 4 gate (cumulative): **369 automated tests, 0 failed, 0 skipped** — Rust 9, unit 164,
+PostgreSQL 99, LiteSVM program 52, validator RPC 5, end-to-end 40. Demonstrations: agentic threat
+8/8, combined 16/16, compromised signer 11/11. Live AI/Firecrawl: unverified (no credentials).
+Details: `TEST_RESULTS.md`.
 
 ## Architectural decisions
 
-See `DECISIONS.md` (D-001…D-018). Key ones: native SIWS auth + opaque sessions (D-004), HMAC-digest
+See `DECISIONS.md` (D-001…D-041). Key ones: native SIWS auth + opaque sessions (D-004), HMAC-digest
 credentials (D-005), strict principal separation (D-006), PoP for agent keys (D-008), wallet/agent
 key disjointness (D-009), receipt-PDA replay protection proposed for Part 2 (D-014).
 
@@ -77,7 +86,8 @@ key disjointness (D-009), receipt-PDA replay protection proposed for Part 2 (D-0
   (Part 4 seam only). The Part 1 agent field `onChainAuthority` remains `not_delegated` — on-chain
   delegation state is read from `/api/v1/vaults/:id/policies` and `/api/v1/agent/policies`.
 - Rate limiting is per process (in-memory store); requires `TRUST_PROXY=true` behind a proxy.
-- Expired challenges/sessions are not purged (planned with the Part 3 worker).
+- Expired challenges/sessions are purged by the worker (Part 4).
+- Part 4: heuristics are bypassable and not statistically validated; AI/heuristic blocks are backend-only (a signer-key holder bypasses them, staying within on-chain policy); live AI and Firecrawl unverified; webhooks and guardian deferred.
 - No pepper rotation/versioning; changing a pepper invalidates all sessions or keys.
 - Organization invitations for users who never signed in, wallet unlinking and session listing are
   deferred.

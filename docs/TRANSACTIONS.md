@@ -107,11 +107,14 @@ Re-broadcasting identical bytes is safe: a signed transaction executes at most o
 
 ### Limitations of detecting external execution
 
-- Fuse tracks transactions **it prepared**. A payment the agent signs and submits directly to the program
-  (bypassing Fuse) is enforced on-chain but is not indexed by Fuse unless the same logical payment id is
-  later prepared, in which case the existing receipt is detected and the request is marked `CONFIRMED` (or
-  `BLOCKED DUPLICATE_PAYMENT` if the receipt doesn't match). There is no full chain indexer or program-log
-  subscription yet. Balances and counters are always read live, so they reflect external activity.
+- Fuse tracks transactions **it prepared** through the state machine. Since Part 4 a bounded indexer
+  (`ChainIndexer`, SECURITY_ENGINE.md §9) also records top-level Fuse `pay` instructions that touch
+  Fuse vaults, including **direct** submissions, in `chain_activity` (origin `fuse` or `direct`), and
+  opens `onchain_payment_failure` incidents for landed direct failures. It sees only transactions that
+  landed; preflight rejections and never-broadcast transactions are unobservable, and CPI-invoked `pay`
+  is not decoded. Balances and counters are always read live, so they reflect all external activity.
+  A direct payment of a logical payment id later prepared through Fuse is still detected by its receipt
+  and marked `CONFIRMED` (or `BLOCKED DUPLICATE_PAYMENT` on mismatch).
 - If a payment prepared by Fuse is signed and broadcast by the agent outside `/submit`, the request stays
   `AWAITING_SIGNATURE` until the next prepare call for that key detects the receipt.
 - Signature-history lookup inspects the 20 newest signatures touching a receipt. More than 20 later failed

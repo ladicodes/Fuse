@@ -333,7 +333,54 @@ Same key, different amount → 409 `{"error":{"code":"IDEMPOTENCY_CONFLICT",…}
 ```
 `GET /api/v1/vaults/:id/balance` → `{"data":{"vaultId":"394013e0-…","mint":"992twQ7d…","amount":"95000000","asOfSlot":"49"}}`.
 
-## 7. Planned (Part 4; not implemented)
+## 7. Part 4 — security engine, incidents, research, emergency stop, dashboards (implemented)
 
-`POST /security/analyze`, `GET /security/incidents[/:id]`, `POST /security/incidents/:id/{acknowledge,resolve}`,
-`GET /dashboard/{overview,spending,security,activity,agents}`, optional webhooks.
+Normative behaviour: `docs/SECURITY_ENGINE.md`. Schemas: `docs/openapi.json` (60 paths).
+
+### 7.1 Endpoint inventory
+
+| Method & path | Principal | Notes |
+|---|---|---|
+| `GET /api/v1/organizations/:id/security-settings` | user (member) | Effective mode, thresholds, `isDefault` |
+| `PUT /api/v1/organizations/:id/security-settings` | user (**owner**) | `{mode?, heuristicBlockSeverity?, aiBlockScore?, thresholds?}` (strict); operators 403, agents 403 `WRONG_PRINCIPAL_TYPE` |
+| `GET /api/v1/security/status` | user | Which integrations are configured (no secrets) |
+| `POST /api/v1/security/analyze` | agent | Dry run of the full evaluation; nothing persisted, no incident |
+| `GET /api/v1/security/incidents` | user (member) | Filters `severity,status,type,agentId,vaultId,from,to`; keyset `limit/cursor` |
+| `GET /api/v1/security/incidents/:id` | user (member) | Includes `paymentOutcome` |
+| `POST /api/v1/security/incidents/:id/acknowledge` | user (owner/operator) | open → acknowledged; else 409 |
+| `POST /api/v1/security/incidents/:id/resolve` | user (owner/operator) | `{note?}`; open/acknowledged → resolved; else 409 |
+| `GET /api/v1/security/summary` | user (member) | Counts by severity, status, type, origin; occurrences |
+| `POST /api/v1/agents/:id/emergency-stop` | user (owner/operator) | `{onchainAction: pause\|revoke\|none, revokeApiKeys}`; backend effective now, on-chain **prepared** (`effective:false`) |
+| `POST /api/v1/agent/research` | agent | `{url, fixtureParams?}`; 201 document with `provenance`, `simulated`; 422 `RESEARCH_URL_REJECTED`, 503 `RESEARCH_NOT_CONFIGURED`/`RESEARCH_UNAVAILABLE` |
+| `GET /api/v1/agent/research/:id` | agent (owner of the document) | |
+| `GET /api/v1/dashboard/overview` | user (member) | Balances/authorization/payments per mint, status distribution, incidents, recent |
+| `GET /api/v1/dashboard/spending` | user (member) | Confirmed via Fuse, direct observed, blocked requested (raw + distinct), pending; daily series |
+| `GET /api/v1/dashboard/security` | user (member) | Incident summary, blocked by reason (guaranteed flag), AI availability, indexer coverage |
+| `GET /api/v1/dashboard/agents` | user (member) | Paginated; delegations with live status, allowance, utilization |
+| `GET /api/v1/dashboard/vaults` | user (member) | Paginated; live balance/status, delegation counts, Fuse and direct volume |
+| `GET /api/v1/dashboard/activity` | user (member) | Polling feed `after=<cursor>`; ~2 s settle delay |
+
+### 7.2 Changes to Part 3 endpoints
+
+- `POST /transactions/{validate,prepare}` bodies are **strict** (unknown fields → 400) and accept
+  an optional `context: {task?, expectedRecipient?, externalContent?: [{source, content}] (≤3,
+  ≤20 000 chars), researchIds?: uuid[] (≤5)}`. The context is analysed but is not part of the
+  payment intent (same idempotency key + different context returns the same payment).
+- Payment views gain `security: {mode, decision, blockedBy, riskLevel, signals[], ai:{availability,
+  provider, live, riskScore, recommendation}, simulatedInputs} | null`; `validate` returns it too.
+- New reason codes on BLOCKED payments (all `guaranteed: false`): `SECURITY_CONTEXT_BLOCK`,
+  `SECURITY_BEHAVIOR_BLOCK`, `SECURITY_AI_BLOCK`, `SECURITY_ANALYSIS_UNAVAILABLE`.
+
+### 7.3 Observed examples (from `docs/evidence/part4-agentic-threat.txt`, mocked AI, fixture content)
+
+```json
+{ "status": "blocked",
+  "reason": { "code": "SECURITY_CONTEXT_BLOCK", "message": "Blocked by Fuse: suspicious content or task context (heuristic, backend-enforced only)", "guaranteed": false },
+  "security": { "mode": "advisory", "decision": "block", "blockedBy": "heuristic",
+    "signals": [{ "code": "PROMPT_INJECTION_PATTERN", "severity": "high", "kind": "heuristic", "source": "contextual_scanner" }, "…"],
+    "ai": { "availability": "available", "provider": "scripted-test-double", "live": false, "riskScore": 90, "recommendation": "BLOCK" },
+    "simulatedInputs": true } }
+```
+
+Webhooks (§4.7) are **deferred** (optional in the specification); the activity feed covers the
+same events by polling.

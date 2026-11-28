@@ -114,3 +114,46 @@ Full detail: `docs/evidence/PART_3_REPORT.md` §4 and `PARTS_2_3_INTEGRATION_REP
 Issues found and fixed in Part 3: F3-01 in-flight signer rebinding left payments unresolvable
 (Medium; regression test proven to fail without the fix); F3-02 attempt constraint rejected
 unsigned expiry → 500 (Medium; found by the real-expiry e2e test; DB regression test).
+
+## Part 4 — internal verification gate (2026-11-28)
+
+Full detail: `docs/evidence/PART_4_REPORT.md` §4.
+
+| Suite | Class | Command | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| Lint / typecheck | static | `npm run lint` · `npm run typecheck` | — | 0 | — |
+| Rust policy units | unit (host) | `npm run test:program:rust` | 9 | 0 | 0 |
+| Unit / HTTP (incl. **mocked** AI provider, Firecrawl transport, DNS resolver) | unit + mocked | `npm run test:unit` | 164 | 0 | 0 |
+| Database integration | real PostgreSQL 16 | `npm run test:db` | 99 | 0 | 0 |
+| Program | actual SVM (LiteSVM) | `npm run test:program` | 52 | 0 | 0 |
+| Chain client | actual Solana over RPC | `npm run test:chain` | 5 | 0 | 0 |
+| End-to-end (incl. 9 security tests with **mocked AI** and fixture content; financial protocol real) | actual Solana + PostgreSQL + HTTP + SDK | `npm run test:e2e` | 40 | 0 | 0 |
+| Migrations | real PostgreSQL | via `test:db` (fresh database, 8 migrations, idempotent re-run) | 8 / 0 | — | — |
+| Agentic threat demonstration (mocked AI, fixtures, real chain) | actual Solana + DB + API + SDK | `npm run demo:agentic-threat` | 8/8 steps | 0 | — |
+| Live provider check | live external | `npm run verify:live` | — | — | **unverified** (no credentials) |
+
+**Total automated: 369 passed, 0 failed, 0 skipped** (Part 1–3 suites included and unchanged in
+behaviour). Mocked tests are labelled in their names/headers and are never used to claim live
+integration.
+
+Mutation checks (Part 4) — each control deliberately broken, suite re-run, restored:
+
+| Mutant | Detected by | Result |
+|---|---|---|
+| M1 required mode does not fail closed | `e2e/security` | 2 tests failed ✔ |
+| M2 security mode writable by any member | `integration/security` | 1 test failed ✔ |
+| M3 SSRF: DNS-resolved private addresses allowed | `unit/research` | 1 test failed ✔ |
+| M4 AI output schema not strict | `unit/security-engine` | 1 test failed ✔ |
+| M5 AI `ALLOW` suppresses heuristic blocks | `e2e/security` | 4 tests failed ✔ |
+
+Issues found and fixed in Part 4 (internal review; regression tests added):
+
+| ID | Severity | Finding | Fix / test |
+|---|---|---|---|
+| F4-01 | Medium | Activity feed and audit-log cursors carried ms timestamps vs µs column precision: events could be repeated (feed) or skipped (audit pages) | Compare/order at ms precision; e2e feed "no repeats" |
+| F4-02 | Medium | Session/challenge purge bound a `Date` in raw SQL → every maintenance run would fail | ISO binding; DB purge test |
+| F4-03 | Medium | Default AI timeout (20 s) > SDK request timeout (15 s): in required mode a hung provider surfaced as a client timeout instead of a fail-closed BLOCKED | AI 10 s, SDK 30 s (D-041); found by the demonstration |
+| F4-04 | Low | Risk bands rejected the specification's own example (HIGH, 85) | Bands 0–29/30–59/60–89/90–100 (D-035); schema test |
+| F4-05 | Low | AI prompt presented agent-supplied purpose/task as trusted facts | Split `factsComputedByFuse` / `agentDeclared`; unit test |
+| F4-06 | Medium | CORS allow-list lacked `PUT` → browsers could not call the owner-only settings endpoint | Added; HTTP preflight test |
+| F4-07 | Medium | Cost-bearing endpoints (AI analyze, Firecrawl research) only under the global rate limit | Per-route limit (≤ 30/window); DB test |

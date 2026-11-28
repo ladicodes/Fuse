@@ -180,6 +180,57 @@ persisted state to finish without paying twice (D-028); Part 3 must not claim AI
 partial state after an RPC failure would force cleanup and invite double processing (D-030); a key
 rebinding must not strand in-flight payments (D-031).
 
+### D-032 Security engine placement (Part 4)
+The engine runs inside `PaymentService.evaluate`, after deterministic policy checks and before any
+transaction is built. It can only add refusals. Rationale: a single choke point that every API
+payment passes, no change to the state machine, and an explicit, honest boundary — it does not
+bind direct submissions.
+
+### D-033 AI provider
+Claude via the official `@anthropic-ai/sdk` (pinned 1.14.0) behind a provider-independent
+interface; default model `claude-opus-5-5`, effort `low` for latency, JSON-schema constrained
+output, no tools, local strict re-validation. No other provider is integrated (none was in use in
+the project). Server-side model fallbacks are not configured: a refusal is treated as an invalid
+analysis (fail closed in required mode) rather than silently re-routed.
+
+### D-034 Default mode and heuristic blocking
+Default mode `advisory`; deterministic heuristics of severity ≥ `high` block in every mode
+(configurable, including `off`). Rationale: without credentials the AI is `not_configured`, and the
+deterministic scanner still provides a working first layer; `required` must be an explicit owner
+choice because it blocks all payments when the provider is down.
+
+### D-035 Risk score bands
+Integer 0–100, ordinal, not a probability. LOW 0–29, MEDIUM 30–59, HIGH 60–89, CRITICAL 90–100 —
+chosen so the specification's example (`HIGH`, 85) validates.
+
+### D-036 Incident dedup
+One open incident per `(organization, dedup_key)` (partial unique index); repeats increment
+`occurrence_count`. Rationale: flood resistance without dropping evidence of recurrence.
+
+### D-037 Research provenance
+External content enters the engine only via server-recorded `research_documents` (or explicitly
+labelled agent-supplied content). Fixtures are a first-class, labelled provenance so demonstrations
+never pass as live retrieval.
+
+### D-038 Activity feed by polling
+Audit events are the feed source (stable ids, tenant-scoped, transactional with the change). A ~2 s
+settle delay and millisecond-precision cursors avoid skipped/repeated events. No SSE/WebSocket
+infrastructure.
+
+### D-039 Indexer by signatures, not program-account scans
+`getSignaturesForAddress(vault)` pages with a persisted cursor and backfill pointer bound work per
+tick; `getProgramAccounts` would be an unbounded read as receipts grow.
+
+### D-040 Guardian deferred; webhooks deferred
+A guardian requires a program change (new role and instruction) that could not be built and
+adversarially tested in this stage without reopening the Part 2 surface; containment uses the owner
+wallet. Webhooks are optional in the specification; the polling feed covers the events.
+
+### D-041 Timeout budget
+`AI_TIMEOUT_MS` default 10 s < SDK request timeout default 30 s (raised from 15 s), so a hung
+provider produces a fail-closed BLOCKED response instead of a client timeout (found by the Part 4
+demonstration, F4-03).
+
 ## Environment versions recorded at Part 1
 
 Node 24.19.0, npm 12.0.2, PostgreSQL 16.15 (Homebrew), rustc 1.98.1, cargo 1.98.1,
@@ -190,3 +241,4 @@ Part 2 additions: anchor-lang/anchor-spl 1.2.2 (crates), litesvm 1.6.2 (npm), @s
 @codama/nodes-from-anchor 1.5.6, @codama/renderers-js 2.9.1, solana-test-validator 3.1.10. Key packages: fastify 5.12.8, zod 4.6.7,
 fastify-type-provider-zod 7.0.0, drizzle-orm 0.45.4, drizzle-kit 0.31.11, postgres 4.1.1,
 pino 10.4.0, @solana/* 8.6.0, vitest 5.1.2, eslint 10.15.0, typescript-eslint 8.74.0, typescript 6.0.3.
+Part 4 additions: @anthropic-ai/sdk 1.14.0 (exact).
