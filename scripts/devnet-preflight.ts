@@ -25,14 +25,47 @@ const version = (cmd: string, args: string[]) => {
     return null;
   }
 };
-/** Rent-exempt minimum (lamports) for an account of `bytes` data bytes (current fixed rent). */
-const rentExempt = (bytes: number) => (bytes + 128) * 6960;
+/**
+ * OFFLINE fallback for the rent-exempt minimum (lamports) of an account with `bytes` data bytes,
+ * using the historical 3480 lamports/byte-year x 2 years. Clusters can lower rent (devnet charged
+ * (bytes + 128) x 5080 on 2026-11-28), so when the RPC is reachable the cluster's own
+ * getMinimumBalanceForRentExemption is used instead.
+ */
+const rentExemptOffline = (bytes: number) => (bytes + 128) * 6960;
+const LAMPORTS_PER_SIGNATURE = 5000;
 
 async function rpc(url: string, method: string, params: unknown[] = []): Promise<unknown> {
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(10_000) });
   const body = (await response.json()) as { result?: unknown; error?: { message: string } };
   if (body.error !== undefined) throw new Error(body.error.message);
   return body.result;
+}
+
+/**
+ * `solana program deploy` (Agave 3.1, default --max-len = program length):
+ *   1. creates a buffer (37-byte header + program) and writes it in ~1 KB chunks (one fee each);
+ *   2. creates the 36-byte program account and calls DeployWithMaxDataLen, which DRAINS the buffer's
+ *      lamports to the payer and then funds programdata (45-byte header + program) from the payer.
+ * Peak balance needed ~ buffer + program + fees; net cost ~ programdata + program + fees.
+ */
+async function fundingEstimate(soBytes: number, rent: (bytes: number) => Promise<number>, source: string): Promise<{ minimum: number }> {
+  const programData = await rent(45 + soBytes);
+  const buffer = await rent(37 + soBytes);
+  const program = await rent(36);
+  const writeTxs = Math.ceil(soBytes / 1000);
+  const fees = (writeTxs + 10) * LAMPORTS_PER_SIGNATURE;
+  const minimum = buffer + program + fees;
+  const netCost = programData + program + fees;
+  const recommended = Math.ceil(((programData + buffer + program + fees) / 1e9 + 0.05) * 10) / 10;
+  const sol = (lamports: number) => (lamports / 1e9).toFixed(4);
+  add(
+    "funding estimate",
+    true,
+    `[${source}] programdata ${sol(programData)} SOL (locked while the program exists), buffer ${sol(buffer)} SOL (temporary; drained back at deploy), program account ${sol(program)} SOL, fees ~${sol(fees)} SOL (~${String(writeTxs)} write txs). ` +
+      `Minimum balance ${sol(minimum)} SOL; net cost ${sol(netCost)} SOL; recommended hold ${recommended.toFixed(1)} SOL (covers an interrupted deploy's orphaned buffer — reclaim with \`solana program close --buffers\`). ` +
+      "Each later upgrade needs a temporary buffer of the new binary size; a larger binary first needs `solana program extend`.",
+  );
+  return { minimum };
 }
 
 async function main(): Promise<void> {
@@ -65,17 +98,7 @@ async function main(): Promise<void> {
   }
   add("program-id keypair present (not read)", keypairPresent, keypairPresent ? "target/deploy/fuse-keypair.json exists (gitignored; back it up securely — it defines the program address)" : "missing: deploying would require a NEW program id (update declare_id, Anchor.toml, FUSE_PROGRAM_ID, regenerate client)");
 
-  if (soBytes > 0) {
-    const programData = rentExempt(45 + soBytes);
-    const buffer = rentExempt(37 + soBytes);
-    const program = rentExempt(36);
-    add(
-      "funding estimate (computed)",
-      true,
-      `programdata ${(programData / 1e9).toFixed(4)} SOL + temporary buffer ${(buffer / 1e9).toFixed(4)} SOL (refunded after deploy) + program ${(program / 1e9).toFixed(5)} SOL + ~${String(Math.ceil(soBytes / 1000))} write txs; hold ≥ ${(Math.ceil(((programData + buffer + program) / 1e9 + 0.5) * 10) / 10).toFixed(1)} SOL. Upgrades with --max-len 2x need about double the programdata.`,
-    );
-  }
-
+  let funding: { minimum: number } | null = null;
   if (process.env["PREFLIGHT_OFFLINE"] === "1") {
     add("devnet RPC", true, "skipped (PREFLIGHT_OFFLINE=1)");
   } else {
@@ -84,15 +107,18 @@ async function main(): Promise<void> {
       add("devnet RPC reachable", true, `${rpcUrl} solana-core ${v["solana-core"]}`);
       const info = (await rpc(rpcUrl, "getAccountInfo", [declared, { encoding: "base64" }])) as { value: { executable: boolean; owner: string } | null };
       add("program deployed on this cluster", true, info.value === null ? "NOT deployed (expected: deployment has not been authorized)" : `account exists (owner ${info.value.owner}, executable ${String(info.value.executable)})`);
+      if (soBytes > 0) funding = await fundingEstimate(soBytes, async (bytes) => (await rpc(rpcUrl, "getMinimumBalanceForRentExemption", [bytes])) as number, "cluster rent via getMinimumBalanceForRentExemption");
       const deployer = process.env["DEPLOYER_PUBKEY"];
       if (deployer !== undefined) {
         const balance = (await rpc(rpcUrl, "getBalance", [deployer])) as { value: number };
-        add("deployer balance", balance.value > 0, `${(balance.value / 1e9).toFixed(4)} SOL`);
+        const needed = funding?.minimum ?? 1;
+        add("deployer balance", balance.value >= needed, `${(balance.value / 1e9).toFixed(4)} SOL (minimum needed ${(needed / 1e9).toFixed(4)} SOL)`);
       }
     } catch (error) {
       add("devnet RPC reachable", false, error instanceof Error ? error.message : "unreachable");
     }
   }
+  if (soBytes > 0 && funding === null) await fundingEstimate(soBytes, (bytes) => Promise.resolve(rentExemptOffline(bytes)), "OFFLINE formula (upper bound; cluster rent may be lower)");
   const failed = results.filter((r) => !r.ok).length;
   process.stdout.write(`\n${failed === 0 ? "Preflight passed (devnet-READY, not devnet-DEPLOYED)." : `${String(failed)} check(s) failed.`}\n`);
   if (failed > 0) process.exitCode = 1;

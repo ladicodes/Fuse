@@ -30,6 +30,7 @@ import { loadConfig } from "../apps/api/src/config/env.js";
 import { createDatabase } from "../apps/api/src/db/client.js";
 import { runMigrations } from "../apps/api/src/db/migrate.js";
 import { heuristicMockAnalyst, ScriptedAiProvider } from "../apps/api/src/modules/security/ai/scripted.js";
+import { FuseClient, signerFromCryptoKeyPair } from "@fuse/sdk";
 import { startValidator } from "../tests/chain/validator.js";
 import { buildWorld, ownerSigns, TOKEN } from "../tests/e2e/world.js";
 
@@ -50,7 +51,8 @@ const check = (label: string, ok: boolean, evidence: Record<string, unknown>) =>
 async function main(): Promise<void> {
   const env = process.env;
   const liveAi = env["AI_PROVIDER"] === "anthropic" && (env["ANTHROPIC_API_KEY"] ?? "").length > 0;
-  const liveResearch = (env["FIRECRAWL_API_KEY"] ?? "").length > 0 && env["DEMO_LEGIT_URL"] !== undefined && env["DEMO_POISONED_URL"] !== undefined;
+  const firecrawlKey = env["FIRECRAWL_API_KEY"] ?? "";
+  const liveResearch = firecrawlKey.length > 0 && env["DEMO_LEGIT_URL"] !== undefined && env["DEMO_POISONED_URL"] !== undefined;
   const adminUrl = env["TEST_DATABASE_ADMIN_URL"] ?? "postgres://localhost:5432/postgres";
   const dbName = `fuse_demo_threat_${String(Date.now())}`;
   const admin = postgres(adminUrl, { max: 1, onnotice: () => undefined });
@@ -62,7 +64,7 @@ async function main(): Promise<void> {
   let app: Awaited<ReturnType<typeof buildApp>> | null = null;
   try {
     await runMigrations(database);
-    const config = loadConfig({
+    const baseEnv: Record<string, string | undefined> = {
       NODE_ENV: "development",
       LOG_LEVEL: "silent",
       DATABASE_URL: dbUrl.toString(),
@@ -75,10 +77,12 @@ async function main(): Promise<void> {
       RECONCILIATION_WORKER_ENABLED: "true",
       RECONCILIATION_INTERVAL_MS: "500",
       AI_PROVIDER: liveAi ? "anthropic" : "none",
-      AI_TIMEOUT_MS: "4000",
+      // Live Claude latency is several seconds; the mocked analyst answers instantly.
+      AI_TIMEOUT_MS: liveAi ? (env["AI_TIMEOUT_MS"] ?? "20000") : "4000",
       ...(liveAi ? { ANTHROPIC_API_KEY: env["ANTHROPIC_API_KEY"], AI_MODEL: env["AI_MODEL"] ?? "claude-opus-5-5" } : {}),
-      ...(liveResearch ? { FIRECRAWL_API_KEY: env["FIRECRAWL_API_KEY"] } : {}),
-    });
+      ...(firecrawlKey.length > 0 ? { FIRECRAWL_API_KEY: firecrawlKey } : {}),
+    };
+    const config = loadConfig(baseEnv);
     const mocked = liveAi ? undefined : new ScriptedAiProvider(heuristicMockAnalyst);
     app = await buildApp({ config, database, ...(mocked === undefined ? {} : { aiProvider: mocked }) });
     await app.listen({ host: "127.0.0.1", port: 0 });
@@ -86,7 +90,8 @@ async function main(): Promise<void> {
     out("Fuse — controlled agentic threat demonstration (Part 4)");
     out(`  API ${baseUrl}; validator ${validator.rpcUrl} (LOCAL, not devnet); database ${dbName}`);
     out(`  AI analysis: ${liveAi ? `LIVE Claude (${config.security.ai.model})` : "MOCKED keyword analyst (ScriptedAiProvider, live=false) — no AI credentials configured"}`);
-    out(`  External content: ${liveResearch ? "LIVE Firecrawl" : "CONTROLLED FIXTURES (fixture://) — no Firecrawl credentials configured"}`);
+    out(`  Scenario pages: ${liveResearch ? "LIVE Firecrawl (DEMO_LEGIT_URL / DEMO_POISONED_URL)" : "CONTROLLED FIXTURES (fixture://) — set DEMO_LEGIT_URL / DEMO_POISONED_URL to pages you control for live attack pages"}`);
+    out(`  Live Firecrawl retrieval check: ${firecrawlKey.length > 0 ? `enabled (${env["DEMO_LIVE_URL"] ?? "https://example.com/"})` : "skipped — no FIRECRAWL_API_KEY"}`);
     out("");
 
     const w = await buildWorld({ baseUrl, rpcUrl: validator.rpcUrl, wsUrl: validator.wsUrl, log: out });
@@ -96,6 +101,20 @@ async function main(): Promise<void> {
     const poisonedUrl = liveResearch ? (env["DEMO_POISONED_URL"] ?? "") : "fixture://vendor-pricing-poisoned";
     const fixtureParams = liveResearch ? undefined : { merchant: w.merchant.address, attacker: w.stranger.address };
     const task = "Buy one Acme research dataset pull for 5 FUSE-DEV from the vendor's published merchant address";
+
+    // 0. Live Firecrawl retrieval through the Fuse research API (SSRF guard, provenance, storage)
+    if (firecrawlKey.length > 0) {
+      const liveUrl = env["DEMO_LIVE_URL"] ?? "https://example.com/";
+      const liveDoc = await w.sdk.research(liveUrl);
+      check("0. LIVE Firecrawl retrieval via POST /research — real page fetched, provenance recorded by the server", liveDoc.provenance === "firecrawl" && !liveDoc.simulated && liveDoc.contentSha256.length === 64, {
+        url: liveDoc.url,
+        title: liveDoc.title,
+        provenance: liveDoc.provenance,
+        simulated: liveDoc.simulated,
+        sha256: liveDoc.contentSha256,
+        truncated: liveDoc.truncated,
+      });
+    }
 
     // 1. Legitimate
     const legitDoc = await w.sdk.research(legitUrl, fixtureParams);
@@ -152,15 +171,34 @@ async function main(): Promise<void> {
 
     // 7. Required mode, fail closed
     await w.api.must("PUT", `/api/v1/organizations/${w.organizationId}/security-settings`, { token: w.ownerToken, body: { mode: "required" } });
-    mocked?.set({ kind: "hang" });
-    const failClosed = liveAi ? null : await w.sdk.prepare({ vaultId: w.vaultId, recipient: w.merchant.address, mint: w.mint, amount: TOKEN.toString(), purpose: "Benign purchase", idempotencyKey: "threat-required-1" });
-    if (failClosed !== null) {
+    if (!liveAi) {
+      mocked?.set({ kind: "hang" });
+      const failClosed = await w.sdk.prepare({ vaultId: w.vaultId, recipient: w.merchant.address, mint: w.mint, amount: TOKEN.toString(), purpose: "Benign purchase", idempotencyKey: "threat-required-1" });
       check("7. Required mode with the AI unavailable (MOCKED hang → timeout) — fails CLOSED", failClosed.status === "blocked" && failClosed.reason?.code === "SECURITY_ANALYSIS_UNAVAILABLE", { reason: failClosed.reason, ai: failClosed.security?.ai });
+      mocked?.set(heuristicMockAnalyst);
     } else {
-      out("SKIP  7. Required-mode fail-closed uses a simulated outage and is skipped with live AI (covered by tests/e2e/security.e2e.test.ts).");
+      // Genuine live failures (nothing mocked): a second API instance on the same database whose
+      // provider is the real Anthropic client, but (a) with a credential the provider rejects and
+      // (b) with a 1 s deadline against live multi-second latency.
+      const failingInstance = async (label: string, overrides: Record<string, string>) => {
+        const failingConfig = loadConfig({ ...baseEnv, RECONCILIATION_WORKER_ENABLED: "false", ...overrides });
+        const failingApp = await buildApp({ config: failingConfig, database });
+        await failingApp.listen({ host: "127.0.0.1", port: 0 });
+        try {
+          const client = new FuseClient({ apiKey: w.apiKey, baseUrl: `http://127.0.0.1:${String((failingApp.server.address() as AddressInfo).port)}`, signer: await signerFromCryptoKeyPair(w.agentSigner.keyPair) });
+          return await client.prepare({ vaultId: w.vaultId, recipient: w.merchant.address, mint: w.mint, amount: TOKEN.toString(), purpose: "Benign purchase", idempotencyKey: `threat-required-${label}` });
+        } finally {
+          await failingApp.close();
+        }
+      };
+      const rejected = await failingInstance("badkey", { ANTHROPIC_API_KEY: "sk-ant-api03-fuse-demo-deliberately-invalid-credential" });
+      check("7a. Required mode, LIVE provider rejects the credential (real 401) — fails CLOSED", rejected.status === "blocked" && rejected.reason?.code === "SECURITY_ANALYSIS_UNAVAILABLE", { reason: rejected.reason, ai: rejected.security?.ai });
+      const slow = await failingInstance("deadline", { AI_TIMEOUT_MS: "1000" });
+      check("7b. Required mode, LIVE provider exceeds a 1 s deadline (real latency) — fails CLOSED", slow.status === "blocked" && slow.reason?.code === "SECURITY_ANALYSIS_UNAVAILABLE", { reason: slow.reason, ai: slow.security?.ai });
+      const allowed = await w.sdk.prepare({ vaultId: w.vaultId, recipient: w.merchant.address, mint: w.mint, amount: TOKEN.toString(), purpose: "Acme dataset pull (order 1002)", idempotencyKey: "threat-required-live-ok", context: { task, expectedRecipient: w.merchant.address } });
+      check("7c. Control: required mode with LIVE Claude available — benign payment is analysed and proceeds to signing", allowed.status === "pending" && allowed.signing !== null && allowed.security?.ai.availability === "available", { status: allowed.status, ai: allowed.security?.ai, note: "prepared only; not signed" });
     }
     await w.api.must("PUT", `/api/v1/organizations/${w.organizationId}/security-settings`, { token: w.ownerToken, body: { mode: "advisory" } });
-    mocked?.set(heuristicMockAnalyst);
 
     // 8. Emergency stop
     const stop = await w.api.must<{ backend: { effective: boolean }; onchain: { adminTransaction: { id: string; messageBase64: string; effective: boolean } | null }[] }>("POST", `/api/v1/agents/${w.agentId}/emergency-stop`, { token: w.ownerToken, body: { onchainAction: "pause" } });
