@@ -74,9 +74,9 @@ reruns produced new local signatures, which are recorded only in the log.
 
 | Integration | Command | Result |
 |---|---|---|
-| Anthropic Claude | `npm run verify:live` | **UNVERIFIED**: no `ANTHROPIC_API_KEY` |
-| Firecrawl | `npm run verify:live` | **UNVERIFIED**: no `FIRECRAWL_API_KEY` |
-| Devnet RPC | `npm run devnet:preflight` | **UNVERIFIED**: unreachable from this environment; local readiness checks pass |
+| Anthropic Claude | `npm run verify:live` | At this run: UNVERIFIED (no key). **Verified live afterwards**, following a schema fix (`LIVE_VERIFICATION_REPORT.md`) |
+| Firecrawl | `npm run verify:live` | At this run: UNVERIFIED (no key). **Verified live afterwards** |
+| Devnet RPC | `npm run devnet:preflight` | At this run: unreachable. **Reachable afterwards**; program not deployed |
 
 ### Mutation checks (cumulative)
 

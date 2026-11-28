@@ -4,11 +4,13 @@
 Deployment requires your explicit authorization. **Mainnet is out of scope**: configuration
 validation refuses `SOLANA_CLUSTER=mainnet`, and the preflight refuses mainnet RPC URLs.
 
-The read-only preflight was run on 2026-11-28; output is in `docs/evidence/devnet-preflight.txt`:
+The read-only preflight was rerun on 2026-11-28; output is in `docs/evidence/devnet-preflight.txt`:
 
-- **Local checks passed:** toolchain, binary, program id, keypair presence and funding estimate.
-- **Devnet RPC was unreachable from the build environment** ("fetch failed"). Devnet connectivity is
-  therefore **unverified**; rerun the preflight from your machine.
+- **Local checks passed:** toolchain, binary, program id, keypair presence (not read).
+- **Devnet RPC reachable:** `https://api.devnet.solana.com` (solana-core 4.5.0-beta.0). The program
+  id is **not deployed** there.
+- **Funding computed from devnet's own rent** (`getMinimumBalanceForRentExemption`), §2.
+- **Live providers verified** (Claude and Firecrawl): `docs/evidence/LIVE_VERIFICATION_REPORT.md`.
 
 ## 1. What gets deployed
 
@@ -31,43 +33,69 @@ Every verified result therefore comes from a v0 build, and v0 binaries are accep
 `--arch v0` until the program has been re-verified end to end on a v3-capable runtime. Do not deploy
 a binary you have not tested.
 
-## 2. Funding requirements (computed; confirm with `solana rent`)
+## 2. Funding requirements (devnet rent, queried 2026-11-28)
 
-These figures come from the preflight, using rent-exempt = (bytes + 128) × 6960 lamports:
+Values come from devnet's `getMinimumBalanceForRentExemption` ((bytes + 128) × 5,080 lamports;
+the preflight's earlier hard-coded 6,960 overstated funding by about 37%). The preflight recomputes
+them live every run; `PREFLIGHT_OFFLINE=1` falls back to the old formula as an upper bound.
 
-| Account | SOL | Notes |
-|---|---|---|
-| Program-data account (45 + 309,848 bytes) | ≈ 2.158 | Locked for as long as the program exists |
-| Deploy buffer | ≈ 2.158 | Temporary; refunded when the deploy completes |
-| Program account | ≈ 0.0011 | |
-| About 310 write transactions | ≈ 0.002 | |
+| Account | Bytes | SOL | Notes |
+|---|---|---|---|
+| Program-data account | 45 + 309,848 | 1.57490668 | Locked while the program exists (`--max-len` defaults to the program length) |
+| Deploy buffer | 37 + 309,848 | 1.57486604 | Temporary: `DeployWithMaxDataLen` drains it back to the payer, which then funds program-data |
+| Program account | 36 | 0.00083312 | |
+| Fees, about 320 signatures × 5,000 lamports | | ≈ 0.0016 | No priority fee by default |
 
-- **Total:** hold at least about 4.9 SOL on the deployer key. Deploying with `--max-len` set to twice
-  the size (headroom for upgrades) needs about 2.16 SOL more.
-- **Devnet faucet:** limits change, so you may need several airdrops (`solana airdrop 2`) or the web
-  faucet.
+- **Minimum deployer balance:** **1.5773 SOL** (buffer + program account + fees). Net cost after the
+  deploy is also ≈ 1.5773 SOL, because the buffer funds program-data.
+- **Recommended:** hold **3.3 SOL**. An interrupted deploy leaves its buffer funded until you resume
+  it or reclaim it with `solana program close --buffers`; the extra covers a second attempt.
+- **Upgrades:** each upgrade needs a temporary buffer of the new binary's size (≈ 1.58 SOL for the
+  same size, refunded). A binary larger than the program-data account first needs
+  `solana program extend <PROGRAM_ID> <extra bytes>`, which locks more rent.
+- **Devnet faucet:** limits change, so you may need several airdrops or the web faucet
+  (`https://faucet.solana.com`).
 - **Per-payment costs:** the agent signer pays the fee, about 0.000005 SOL, plus receipt rent of
-  0.00202184 SOL, which is permanent (PROTOCOL §5). Each owner, agent and demo wallet needs devnet SOL.
+  0.00202184 SOL (270-byte receipt; confirmed against devnet), which is permanent (PROTOCOL §5).
+  Each owner, agent and demo wallet needs devnet SOL.
 
 ## 3. Exact steps (run them yourself; Fuse tooling never signs a deployment)
 
+Every command passes `--url` and `--keypair` explicitly, so your global Solana CLI configuration
+and `~/.config/solana/id.json` are never changed or used.
+
 ```bash
-# 0. Use a DEDICATED deployer key. Do not use or overwrite ~/.config/solana/id.json.
-solana-keygen new --outfile ~/fuse-devnet-deployer.json      # store the seed phrase offline
-solana config set --url https://api.devnet.solana.com --keypair ~/fuse-devnet-deployer.json
-solana airdrop 2   # repeat as the faucet allows, until the balance is at least 5 SOL
+DEVNET=https://api.devnet.solana.com
+DEPLOYER=~/fuse-devnet-deployer.json
 
-# 1. Build and verify the binary hash matches the tested build.
+# 0. Back up the program-id keypair FIRST (it alone defines 2D9rrDUK…; it is gitignored and lives
+#    under target/, which `cargo clean` deletes). Copy it to encrypted offline storage, then:
+solana-keygen pubkey target/deploy/fuse-keypair.json   # must print 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9
+
+# 1. A DEDICATED deployer key (it becomes the upgrade authority). Store its seed phrase offline.
+solana-keygen new --outfile $DEPLOYER
+solana airdrop 2 $(solana-keygen pubkey $DEPLOYER) --url $DEVNET   # repeat (or use the web faucet) to ≥ 3.3 SOL
+solana balance $(solana-keygen pubkey $DEPLOYER) --url $DEVNET
+
+# 2. Build and verify the binary hash matches the tested build.
 npm run program:build
-shasum -a 256 target/deploy/fuse.so      # expect 1fb6d89a…c267e1 (or re-run the full test suite first)
-DEPLOYER_PUBKEY=$(solana-keygen pubkey ~/fuse-devnet-deployer.json) npm run devnet:preflight
+shasum -a 256 target/deploy/fuse.so      # expect 1fb6d89a325f6f39d8096812f6edbb6c5842db33d370f7e7211425d26dc267e1
+DEPLOYER_PUBKEY=$(solana-keygen pubkey $DEPLOYER) npm run devnet:preflight   # checks balance ≥ minimum
 
-# 2. Deploy to the program id defined by target/deploy/fuse-keypair.json.
+# 3. Deploy to the program id defined by target/deploy/fuse-keypair.json.
 solana program deploy target/deploy/fuse.so \
   --program-id target/deploy/fuse-keypair.json \
-  --upgrade-authority ~/fuse-devnet-deployer.json \
-  --url https://api.devnet.solana.com
-solana program show 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9 --url https://api.devnet.solana.com
+  --keypair $DEPLOYER \
+  --upgrade-authority $DEPLOYER \
+  --url $DEVNET
+#    If it is interrupted, rerun the same command (it resumes), or reclaim the buffer:
+#    solana program close --buffers --keypair $DEPLOYER --url $DEVNET
+
+# 4. Verify on-chain: authority, data length, and the deployed bytes equal the tested binary.
+solana program show 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9 --url $DEVNET
+solana program dump 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9 /tmp/fuse-devnet.so --url $DEVNET
+shasum -a 256 /tmp/fuse-devnet.so        # expect the same 1fb6d89a…c267e1
+npm run devnet:preflight                 # now reports the program as deployed
 ```
 
 If `target/deploy/fuse-keypair.json` is lost, the address cannot be reused. To move to a new
@@ -97,6 +125,7 @@ SESSION_TOKEN_PEPPER=<32+ random chars>  API_KEY_PEPPER=<32+ random chars, diffe
 TRUST_PROXY=true               # if behind a reverse proxy
 # Optional (Part 4):
 AI_PROVIDER=anthropic ANTHROPIC_API_KEY=<secret>   SECURITY_DEFAULT_MODE=advisory
+AI_TIMEOUT_MS=15000            # live latency observed 4–8 s; the 10 s default leaves little margin
 FIRECRAWL_API_KEY=<secret>     RESEARCH_FIXTURES_ENABLED=false
 ```
 

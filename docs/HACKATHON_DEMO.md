@@ -141,7 +141,7 @@ Environment:
   payments directly.
 - **Revocation race.** Payments that land before a revocation are valid.
 - **Upgrade authority.** It is trusted.
-- **Live integrations.** Live AI and Firecrawl are unverified here.
+- **Live integrations.** Verified live separately (`npm run demo:agentic-threat` with keys); the A–G run above used the mocked AI.
 - **Audit and deployment.** There has been no external audit, and nothing is deployed to devnet.
 
 Details: `docs/SECURITY_REVIEW.md` and `docs/THREAT_MODEL.md`.
@@ -151,8 +151,8 @@ Details: `docs/SECURITY_REVIEW.md` and `docs/THREAT_MODEL.md`.
 | Technology | Use | Status |
 |---|---|---|
 | Solana: Anchor 1.2, Agave 3.1 validator, `@solana/kit` 8.6, SPL Token, LiteSVM | Program, client, tests | Implemented and verified locally |
-| Anthropic Claude (`@anthropic-ai/sdk` 1.14, `claude-opus-5-5`) | Contextual payment-risk analysis | Implemented; **live call unverified** (no key) |
-| Firecrawl v2 (`/v2/scrape`) | External research for agents | Implemented; **live call unverified** (no key) |
+| Anthropic Claude (`@anthropic-ai/sdk` 1.14, `claude-opus-5-5`) | Contextual payment-risk analysis | Implemented; **verified live** 2026-11-28 (`evidence/LIVE_VERIFICATION_REPORT.md`) |
+| Firecrawl v2 (`/v2/scrape`) | External research for agents | Implemented; **verified live** 2026-11-28 |
 | PostgreSQL 16, Fastify 5, Drizzle, zod | Backend | Verified |
 
 This document makes no claims about prize eligibility or about being the "first" or "only" of its

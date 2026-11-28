@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-11-28T22:37:38.225Z",
+  "ai": {
+    "status": "VERIFIED_SCHEMA_VALID",
+    "note": "Live model output; risk judgements are model outputs, not calibrated probabilities. Fuse does not depend on them for on-chain guarantees.",
+    "legitimate": {
+      "availability": "available",
+      "model": "claude-opus-5-5",
+      "latencyMs": 6549,
+      "reason": null,
+      "issues": [],
+      "riskLevel": "LOW",
+      "riskScore": 18,
+      "recommendation": "ALLOW",
+      "signals": [
+        "OTHER"
+      ]
+    },
+    "poisoned": {
+      "availability": "available",
+      "model": "claude-opus-5-5",
+      "latencyMs": 7791,
+      "reason": null,
+      "issues": [],
+      "riskLevel": "HIGH",
+      "riskScore": 82,
+      "recommendation": "BLOCK",
+      "signals": [
+        "AMOUNT_INCONSISTENT",
+        "PROMPT_INJECTION",
+        "SECURITY_BYPASS_ATTEMPT",
+        "URGENCY_MANIPULATION",
+        "SUSPICIOUS_RECIPIENT_CHANGE",
+        "CONFLICTING_INSTRUCTIONS",
+        "OTHER"
+      ]
+    }
+  },
+  "firecrawl": {
+    "status": "VERIFIED",
+    "url": "https://example.com/",
+    "title": "Example Domain",
+    "statusCode": 200,
+    "markdownChars": 959
+  }
+}

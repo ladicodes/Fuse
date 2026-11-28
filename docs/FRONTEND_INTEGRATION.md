@@ -64,6 +64,10 @@ frontend origin. Allowed methods are GET, POST, PUT, PATCH and DELETE.
   `code`, never on `message`. Show `requestId` for support.
 - **Pagination:** opaque keyset cursors (`limit` ≤ 100, `cursor`).
 - **Timestamps:** ISO-8601 UTC. Unix seconds are strings (`validFrom`, `dailyWindowResetsAt`).
+- **Latency:** with live Claude configured (`advisory` or `required` mode), each analysed payment
+  waits for the model. Observed live latency on 2026-11-28 was 4–8 s, bounded by `AI_TIMEOUT_MS`
+  (default 10 s). Payments, incidents and feed items therefore appear several seconds after an
+  agent's request; keep polling rather than treating the gap as an error.
 - **Roles:** `owner` can do everything; `operator` can read and contain (disable agent, revoke key,
   prepare pause or revoke, triage incidents) but cannot grant or restore (enable agent, issue key,
   resume, change the security mode, manage members). Hide or disable owner-only actions for
