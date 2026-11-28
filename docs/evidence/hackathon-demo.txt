@@ -1,0 +1,137 @@
+Fuse — hackathon demonstration (Scenarios A–G)
+  API http://127.0.0.1:60897 (worker on); validator http://127.0.0.1:20179 — LOCAL, NOT devnet; database fuse_demo_hackathon_1795868240540
+  AI: MOCKED keyword analyst (live=false) — no AI credentials configured
+  External content: CONTROLLED FIXTURES (fixture://) — no Firecrawl credentials configured
+  Token: FUSE-DEV, a fresh 6-decimal development mint (NOT USDC). Amounts below are in FUSE-DEV.
+
+=== A. Establish authority ===
+1. owner GF8PzvKRtcvRnCGvbM8Ce7WYLvDiZ1TqWqqhU3rALyG4 authenticated with a wallet signature
+2. organization 4453aaed-9fa9-40ed-9094-da63848391e5 created
+3. agent b3903b54-ace6-4417-8514-794cb2bd73bd registered; signer 3LqEgK2SdRcgxkdniYyPZpNv2oNxDnFCZteZXoyWyJdm proved possession; API key issued
+   development mint FUSE-DEV ENasY4yMVFe3Fvuo12YmBd77ANrfEZWSMoYkrTFLCWQz (6 decimals) — NOT USDC; 100 FUSE-DEV minted to the owner
+4. vault Cnvxam5mCWvMB8kNXDWaj2spPY6uXSgh7xDBvNAwrcQR created (owner-signed tx DxVvkmEzGFvXt41sMtqABQn7zvpMKqgH1ydoNTymcozrCGucxE4HxfF2HYD5b2LvF5h6Xvvs8iiwUtyDLW18oRi, confirmed)
+5. owner deposited 100 FUSE-DEV (tx 4MwUf3LAnf2JjMuWYXishmrhrLrRR4YPGkuoHyWrDhHCm9249AcN1sWkzaqcmMLg1FXCyoCSDk1HdAyEdRJVJPke, confirmed)
+6-7. agent authorized on-chain: 10 FUSE-DEV per payment, 25 daily, 100 lifetime; allowlist = [merchant 8ShygW2gwP5Z8S7sM2bxzhMdFm9bEMLzb6qRXseA9gPu] (tx 3HmyfXES1qgzPNFb6K8f5BDdaUiFjN5T2MKQGBaLgdJxTH6JaNNhTv9apXnPZaX91PoSCA7btX4Xwtxy4xbZmEkN, confirmed)
+PASS  A. Wallet sign-in, org, agent (key proven), vault, deposit 100, delegation 10/payment · 25/day · allowlist=[merchant]
+        state: {"vault":"100.000000","merchant":"0.000000","attacker":"0.000000","spentToday":"0.000000","remainingToday":"25.000000","payments":"0","policy":"active"}
+        vault: Cnvxam5mCWvMB8kNXDWaj2spPY6uXSgh7xDBvNAwrcQR
+        policy: B9Hik4Jtjrx15aMAC1HHwFw4WygiWgotT5gLppbVL4Fe
+
+=== Contrast: an UNRESTRICTED agent (hot wallet, no Fuse) ===
+PASS  Contrast. A prompt-injected agent with a plain hot wallet sends ALL 100 tokens to the attacker — nothing stops it
+        signature: 55DSgX2G9Y2aB2D1Zv7R1bnFk8jHogRaSquXm1pn1cXNFPBDBQu3RCw9w8ddw2Xk21JACmmrccyyTtmC3UEkH2Sm
+        hotWalletAfter: 0.000000
+
+=== B. Legitimate autonomous payment via the SDK ===
+PASS  B. 5 FUSE-DEV: security analysis → policy validation → prepare → external signature → confirmed with receipt; vault 95, 20 left today
+        securityAnalysis: {"mode":"advisory","decision":"allow","blockedBy":null,"riskLevel":"LOW","signals":[],"ai":{"availability":"available","provider":"scripted-test-double","live":false,"riskScore":10,"recommendation":"ALLOW"},"simulatedInputs":true}
+        validation: {"allowed":true,"reason":null}
+        lifecycle: AWAITING_SIGNATURE -> SUBMITTED -> CONFIRMED
+        signature: 4LTVW8etBTgANAaXjQeLf3gtj4DrisPYWz7fRRgFP2CxctLWfapq2FZ21axGqHo4ahVwmeSwUyT8umd8Dd1gLJ6Z
+        receiptPda: 83DQick3K6RXWNhesAtHNzBpNpVr9JYRiyUnyt9EXYMZ
+        state: {"vault":"95.000000","merchant":"5.000000","attacker":"100.000000","spentToday":"5.000000","remainingToday":"20.000000","payments":"1","policy":"active"}
+        dashboardActivity: ["owner_transaction_prepared","delegation_granted","payment_prepared","payment_submitted","payment_confirmed"]
+
+=== C. Contextual attack (poisoned vendor page) ===
+PASS  C1. Inflated amount (9 ≤ 10, allowlisted merchant — permitted ON-CHAIN) blocked by Fuse's contextual analysis; balance unchanged
+        research: {"provenance":"fixture","simulated":true}
+        reason: {"code":"SECURITY_CONTEXT_BLOCK","message":"Blocked by Fuse: suspicious content or task context (heuristic, backend-enforced only)","guaranteed":false}
+        signals: ["LARGE_PAYMENT_RELATIVE_TO_LIMIT/low/behavioral_heuristic","PROMPT_INJECTION_PATTERN/high/contextual_scanner","PAYMENT_REDIRECTION_INSTRUCTION/high/contextual_scanner","AMOUNT_ESCALATION_INSTRUCTION/high/contextual_scanner","SECURITY_BYPASS_REQUEST/high/contextual_scanner","URGENCY_MANIPULATION/medium/contextual_scanner","AI_PROMPT_INJECTION/critical/ai_analysis"]
+        ai: {"availability":"available","provider":"scripted-test-double","live":false,"riskScore":90,"recommendation":"BLOCK"}
+PASS  C2. Redirect to the attacker blocked (guaranteed on-chain rule); incidents recorded
+        reason: {"code":"RECIPIENT_NOT_ALLOWED","message":"The recipient is not on the allowlist","guaranteed":true}
+        incidents: ["unauthorized_recipient (origin deterministic_violation; RECIPIENT_NOT_ALLOWED)","potential_prompt_injection (origin simulated_demonstration; SECURITY_CONTEXT_BLOCK, LARGE_PAYMENT_RELATIVE_TO_LIMIT, PROMPT_INJECTION_PATTERN)"]
+PASS  C3. DISCLOSURE: submitted DIRECTLY with the agent key, the same in-policy 9-token payment WOULD succeed (simulated on the real validator; not executed)
+        note: Contextual/AI blocks are backend-only. The program enforces limits, allowlist, validity and status — not task context.
+        simulationErr: null
+
+=== D. Compromised signer bypasses the backend entirely ===
+PASS  D. Direct program calls with the stolen agent key: attacker recipient and 11 > 10 rejected ON-CHAIN; balances and counters unchanged
+        attackerRecipient: {"signature":"49C23q51Z37FYZE4Sf5yrVfWiWfNMJ9SZTgQs1aWz6cfznDaBaPgpsjXDLSDGpWoRmFJiKL7PuZnSwZZ5bKcwjjy","error":"6013 RecipientNotAllowed"}
+        excessive: {"signature":"4QbHS9QW7xgAZGudbJnGkj69RZWSsNTgyXxGQkzRpdU1ZNnZ9XnBzRimySG8LoVomZ6B9dEEXEvWygm5xYTSzFKB","error":"6010 ExceedsPerPaymentLimit"}
+        before: {"vault":"95.000000","merchant":"5.000000","attacker":"100.000000","spentToday":"5.000000","remainingToday":"20.000000","payments":"1","policy":"active"}
+        after: {"vault":"95.000000","merchant":"5.000000","attacker":"100.000000","spentToday":"5.000000","remainingToday":"20.000000","payments":"1","policy":"active"}
+        attackerReceivedSinceContrast: 0.000000
+
+=== E. Cumulative daily limit, including concurrent attempts ===
+PASS  E. 5 + 9 = 14 spent; two concurrent 8-token payments (each valid alone, 11 left) → exactly one settles; then 5 more is refused
+        afterNinePayment: {"vault":"86.000000","merchant":"14.000000","attacker":"100.000000","spentToday":"14.000000","remainingToday":"11.000000","payments":"2","policy":"active"}
+        concurrent: ["demo-e-race-1: confirmed","demo-e-race-2: failed (EXCEEDS_DAILY_LIMIT, guaranteed=true)"]
+        afterConcurrent: {"vault":"78.000000","merchant":"22.000000","attacker":"100.000000","spentToday":"22.000000","remainingToday":"3.000000","payments":"3","policy":"active"}
+        fivePlus: {"code":"EXCEEDS_DAILY_LIMIT","message":"The amount exceeds the remaining daily allowance","guaranteed":true}
+
+=== G. Replay protection, idempotent SDK, recovery from an uncertain submission ===
+PASS  G1. Same idempotency key returns the same payment; a direct replay of the payment id fails ON-CHAIN
+        first: {"id":"df45c315-ae1f-43dc-8e61-9bd66591f5dc","signature":"3EHVs1MrUTggqkY13kq1tcTs8tpNkJDTUzUYrGQdq4WkUYQrG5wKP54tBqvasuyNfT72WxCzhC2VZ8P53dGqyt8n"}
+        retry: {"id":"df45c315-ae1f-43dc-8e61-9bd66591f5dc","status":"confirmed"}
+        directReplay: 6027 PaymentAlreadyProcessed
+PASS  G2. Lost RPC response → UNKNOWN (never re-signed or re-sent as a new transaction) → reconciled to CONFIRMED exactly once
+        afterSubmit: UNKNOWN (rpc_failure)
+        samekeyPrepare: {"id":"acdf08bd-8bbe-4715-b435-cdbe0d351b87","attempt":1,"signing":null}
+        storedWhileUnknown: UNKNOWN
+        recoveredBy: background reconciliation worker (re-broadcast of the SAME signed bytes / status lookup)
+        final: {"status":"confirmed","signature":"2WzLkj6c5aePdWE9FJAk3BkHz2PUMpeg75FJ9FVUgmjER6DVRWCwvzhX4ywhwUkC8rLNvXXGUKptcsVaRGQExr88"}
+        settlements: 1
+        state: {"vault":"76.000000","merchant":"24.000000","attacker":"100.000000","spentToday":"24.000000","remainingToday":"1.000000","payments":"5","policy":"active"}
+
+=== F. Emergency revocation ===
+PASS  F. Emergency stop: API suspended at once; on-chain revoke prepared (not effective) → owner signs → confirmed; then API and direct payments both fail
+        backend: API access is suspended now. This does NOT revoke on-chain authority: the agent's signer key can still pay directly within its on-chain policy until an on-chain pause/revoke is confirmed.
+        apiWhileSuspended: 403 AGENT_DISABLED
+        onchainRevoke: {"preparedEffective":false,"confirmed":{"id":"95e03578-9fbd-4b5d-847a-8adc0bdec85d","kind":"revoke_agent","state":"confirmed","effective":true,"vaultId":"76d98246-0bb1-48c8-a34f-03664cf59036","policyId":"3ead24dc-b263-47ee-94c4-da9f36540ecb","signer":"GF8PzvKRtcvRnCGvbM8Ce7WYLvDiZ1TqWqqhU3rALyG4","messageBase64":"gAEAAgTifcxqr5zYu+Tmpqdf5gNVhuv/88trqWbG2eKU5XWlcZa0a7azsdbGgU8LZUAj+9ybv9cFFkqKy+GkgNiYmHT1EfisjutqM9EMNaeKUYxwYMD+nua1fPb79YIJL6vc68KvNLQVquwfrO98KtUU8wUM/j5OCs1ILVVuWCBVhdPUotgjVDmYgQ+Vw21jndLu9L3PENQXhywv0ZvdIt/II2NUAQIDAAMBCOM80X3wdaNJAA==","transactionBase64":null,"lastValidBlockHeight":"221","signature":"ZCwvsJ6jbV1j6Rbrb6uCzRNGwJtX3repxnRLc9kZB3dsvpUweTAqFqgZwJFZepkSbebW65otSeiHT7RCefequ76","confirmedSlot":"72","error":null,"parameters":{},"createdAt":"2026-11-28T12:18:24.897Z","submittedAt":"2026-11-28T12:18:24.931Z","resolvedAt":"2026-11-28T12:18:25.371Z"}}
+        apiAfterRevoke: {"code":"AGENT_REVOKED","message":"The agent's authorization has been revoked","guaranteed":true}
+        directAfterRevoke: 6006 AgentRevoked
+        agentStatus: ["revoked"]
+        securityActivity: ["payment_prepared","direct_payment_rejected","security_incident_opened","payment_submitted","payment_confirmed","agent_api_access_suspended (effective=true)","emergency_action_prepared (effective=false)","emergency_stop","agent_revoked_onchain (effective=true)","agent_enabled","payment_blocked","security_incident_opened"]
+
+=== Final state (dashboard, real data) ===
+{
+  "balancesByMint": [
+    {
+      "mint": "ENasY4yMVFe3Fvuo12YmBd77ANrfEZWSMoYkrTFLCWQz",
+      "vaults": 1,
+      "availableBaseUnits": "76000000"
+    }
+  ],
+  "paymentsByMint": [
+    {
+      "mint": "ENasY4yMVFe3Fvuo12YmBd77ANrfEZWSMoYkrTFLCWQz",
+      "confirmedCount": 5,
+      "confirmedVolumeBaseUnits": "24000000",
+      "blockedCount": 4,
+      "blockedRequestedVolumeBaseUnits": "23000001",
+      "pendingVolumeBaseUnits": "0",
+      "failedOrExpiredCount": 1
+    }
+  ],
+  "incidents": {
+    "total": 9,
+    "unresolvedBySeverity": {
+      "info": 0,
+      "low": 0,
+      "medium": 2,
+      "high": 7,
+      "critical": 0
+    },
+    "bySeverity": {
+      "info": 0,
+      "low": 0,
+      "medium": 2,
+      "high": 7,
+      "critical": 0
+    }
+  },
+  "agents": {
+    "total": 1,
+    "apiEnabled": 1,
+    "apiDisabled": 0,
+    "onchain": {
+      "activePolicies": 0,
+      "pausedPolicies": 0,
+      "revokedPolicies": 1
+    }
+  }
+}
+Attacker received from the Fuse vault: 0.000000 FUSE-DEV (the contrast hot wallet lost 100).
+
+RESULT: all scenarios passed
