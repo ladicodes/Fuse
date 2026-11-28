@@ -56,7 +56,7 @@ async function main(): Promise<void> {
   const declared = /declare_id!\("([1-9A-HJ-NP-Za-km-z]{32,44})"\)/.exec(readFileSync(root("programs/fuse/src/lib.rs"), "utf8"))?.[1] ?? "";
   const anchorToml = readFileSync(root("Anchor.toml"), "utf8");
   add("program id consistency", anchorToml.includes(declared), `declare_id ${declared}; Anchor.toml ${anchorToml.includes(declared) ? "matches" : "DIFFERS"}`);
-  let keypairPresent = false;
+  let keypairPresent: boolean;
   try {
     statSync(root("target/deploy/fuse-keypair.json")); // existence only — the file is never read
     keypairPresent = true;
