@@ -1,12 +1,12 @@
-# Fuse CI. Status: authored and syntax-checked locally; NOT executed on GitHub (no push has been
-# authorized). Every command below was run locally with the same versions (docs/TEST_RESULTS.md).
+# Fuse backend CI. Runs from backend/ on every push and pull request; the same commands are run
+# locally with the same versions (backend/docs/TEST_RESULTS.md).
 #
 # Jobs:
 #   backend  — lint, typecheck, build, unit tests, PostgreSQL integration tests, migrations, OpenAPI drift, audit
 #   program  — Rust policy units, Anchor build (SBPF v0), IDL/client drift check, LiteSVM program tests
 #   solana   — solana-test-validator RPC tests and full end-to-end tests (API + PostgreSQL + SDK)
 #
-# Toolchain pins (see docs/DECISIONS.md D-019 and "Environment versions"):
+# Toolchain pins (see backend/docs/DECISIONS.md D-019 and "Environment versions"):
 #   Node 24, Rust 1.89.0 (rust-toolchain.toml), Agave 3.1.10, anchor-cli 1.2.0.
 # No secrets are required: AI/Firecrawl live checks are NOT part of CI (they need credentials).
 name: ci
@@ -22,6 +22,10 @@ permissions:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
 
 env:
   AGAVE_VERSION: "3.1.10"
@@ -52,6 +56,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - name: Lint
         run: npm run lint
@@ -83,6 +88,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: backend/package-lock.json
       - name: Rust toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain
       - uses: actions/cache@v4
@@ -93,8 +99,8 @@ jobs:
             ~/.cargo/git
             ~/.local/share/solana
             ~/.cache/solana
-            target
-          key: solana-${{ env.AGAVE_VERSION }}-anchor-${{ env.ANCHOR_VERSION }}-${{ hashFiles('Cargo.lock') }}
+            backend/target
+          key: solana-${{ env.AGAVE_VERSION }}-anchor-${{ env.ANCHOR_VERSION }}-${{ hashFiles('backend/Cargo.lock') }}
       - name: Install Agave (Solana CLI)
         run: |
           if ! command -v solana >/dev/null 2>&1 && [ ! -x "$HOME/.local/share/solana/install/active_release/bin/solana" ]; then
@@ -124,7 +130,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: fuse-program
-          path: target/deploy/fuse.so
+          path: backend/target/deploy/fuse.so
           retention-days: 3
 
   solana:
@@ -152,6 +158,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: backend/package-lock.json
       - uses: actions/cache@v4
         with:
           path: ~/.local/share/solana
@@ -165,7 +172,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: fuse-program
-          path: target/deploy
+          path: backend/target/deploy
       - run: npm ci
       - name: Validator RPC tests (actual Solana)
         run: npm run test:chain
