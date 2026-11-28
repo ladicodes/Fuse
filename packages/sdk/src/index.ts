@@ -39,6 +39,47 @@ export interface PaymentRequest {
   /** Your stable identifier for this logical payment. Re-using it never pays twice. */
   idempotencyKey: string;
   metadata?: Record<string, string | number | boolean | null>;
+  /**
+   * Optional security context, analysed before preparation (it never changes what is paid).
+   * Pass what the agent was doing and what it read; untrusted content is treated as data.
+   */
+  context?: SecurityContext;
+}
+
+export interface SecurityContext {
+  /** The agent's declared task. */
+  task?: string;
+  /** The recipient the task expects; a different recipient is a high-severity signal. */
+  expectedRecipient?: string;
+  /** Up to 3 items of untrusted content the agent consumed (≤ 20,000 chars each). */
+  externalContent?: { source: string; content: string }[];
+  /** Ids returned by `research()` (server-recorded provenance). */
+  researchIds?: string[];
+}
+
+export interface SecuritySummary {
+  mode: string;
+  decision: "allow" | "block";
+  /** policy = on-chain rule (guaranteed); heuristic/ai/ai_unavailable = Fuse backend only. */
+  blockedBy: "policy" | "heuristic" | "ai" | "ai_unavailable" | null;
+  riskLevel: string;
+  signals: { code: string; severity: string; kind: "guaranteed" | "heuristic"; source: string; explanation: string }[];
+  ai: { availability: string; provider: string | null; live: boolean; riskScore: number | null; recommendation: string | null };
+  /** true when analysed content came from a controlled demonstration fixture. */
+  simulatedInputs: boolean;
+}
+
+export interface ResearchDocument {
+  id: string;
+  url: string;
+  provenance: "firecrawl" | "fixture";
+  simulated: boolean;
+  title: string | null;
+  content: string;
+  contentSha256: string;
+  truncated: boolean;
+  sourceStatusCode: number | null;
+  fetchedAt: string;
 }
 
 export interface Reason {
@@ -68,6 +109,8 @@ export interface Payment {
   confirmedSlot: string | null;
   attempt: number | null;
   signing: { signer: string; messageBase64: string; lastValidBlockHeight: string } | null;
+  /** Security assessment made before preparation (null for pre-Part-4 requests). */
+  security: SecuritySummary | null;
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
@@ -113,6 +156,7 @@ export interface ValidationResult {
   allowed: boolean;
   reason: Reason | null;
   allowance: Allowance | null;
+  security: SecuritySummary | null;
 }
 
 /** Externally managed delegated signer (wallet, KMS, HSM). Signs raw bytes with Ed25519. */
@@ -180,7 +224,7 @@ export class FuseClient {
     this.fetchImpl = options.fetch ?? fetch;
   }
 
-  /** Deterministic precheck against live on-chain state. Nothing is persisted or signed. */
+  /** Precheck: on-chain policy against live state plus the security engine. Nothing is persisted or signed. */
   public async validate(request: PaymentRequest): Promise<ValidationResult> {
     return this.call<ValidationResult>("POST", "/api/v1/transactions/validate", request);
   }
@@ -241,6 +285,19 @@ export class FuseClient {
       payment = await this.refreshPayment(id);
     }
     return payment;
+  }
+
+  /**
+   * Retrieves external content through Fuse (Firecrawl when configured on the server, or a
+   * labelled `fixture://` demonstration document). Pass the returned id in `context.researchIds`.
+   */
+  public async research(url: string, fixtureParams?: { merchant?: string; attacker?: string }): Promise<ResearchDocument> {
+    return this.call<ResearchDocument>("POST", "/api/v1/agent/research", fixtureParams === undefined ? { url } : { url, fixtureParams });
+  }
+
+  /** Dry-run security analysis (nothing persisted). `idempotencyKey` is optional here. */
+  public async analyze(request: Omit<PaymentRequest, "idempotencyKey"> & { idempotencyKey?: string }): Promise<{ allowed: boolean; reason: Reason | null; assessment: Record<string, unknown> }> {
+    return this.call("POST", "/api/v1/security/analyze", request);
   }
 
   public async getPolicies(): Promise<AgentPolicy[]> {

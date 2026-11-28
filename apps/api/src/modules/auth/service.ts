@@ -380,14 +380,14 @@ export class AuthService {
    * window, in bounded batches. Challenges that prove a linked wallet are kept (FK evidence).
    */
   public async purgeExpired(retentionDays = 7, batch = 1000): Promise<{ sessions: number; challenges: number }> {
-    const cutoff = new Date(this.clock.now().getTime() - retentionDays * 86_400_000);
+    const cutoff = new Date(this.clock.now().getTime() - retentionDays * 86_400_000).toISOString();
     const sessions = await this.db.execute(sql`
       DELETE FROM ${userSessions} WHERE id IN (
-        SELECT id FROM ${userSessions} WHERE ${userSessions.expiresAt} < ${cutoff} OR ${userSessions.revokedAt} < ${cutoff} LIMIT ${batch}
+        SELECT id FROM ${userSessions} WHERE ${userSessions.expiresAt} < ${cutoff}::timestamptz OR ${userSessions.revokedAt} < ${cutoff}::timestamptz LIMIT ${batch}
       ) RETURNING id`);
     const challenges = await this.db.execute(sql`
       DELETE FROM ${walletChallenges} WHERE id IN (
-        SELECT c.id FROM ${walletChallenges} c WHERE c.expires_at < ${cutoff}
+        SELECT c.id FROM ${walletChallenges} c WHERE c.expires_at < ${cutoff}::timestamptz
           AND NOT EXISTS (SELECT 1 FROM user_wallets w WHERE w.verification_challenge_id = c.id)
         LIMIT ${batch}
       ) RETURNING id`);

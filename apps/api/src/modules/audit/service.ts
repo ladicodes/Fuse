@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import type { DbExecutor } from "../../db/client.js";
 import { type AuditEvent, auditEvents } from "../../db/schema.js";
 import { type Cursor, paginate } from "../../shared/pagination.js";
@@ -35,6 +35,8 @@ export async function recordAudit(db: DbExecutor, entry: AuditEntry): Promise<vo
   });
 }
 
+const MS = sql`date_trunc('milliseconds', ${auditEvents.occurredAt})`;
+
 export async function listOrganizationAuditEvents(
   db: DbExecutor,
   organizationId: string,
@@ -47,15 +49,14 @@ export async function listOrganizationAuditEvents(
     .where(
       and(
         eq(auditEvents.organizationId, organizationId),
+        // Millisecond precision on both sides (cursors carry ms; occurred_at has µs), so events
+        // sharing a millisecond are neither skipped nor repeated across pages.
         cursor === undefined
           ? undefined
-          : or(
-              lt(auditEvents.occurredAt, cursor.createdAt),
-              and(eq(auditEvents.occurredAt, cursor.createdAt), lt(auditEvents.id, cursor.id)),
-            ),
+          : or(sql`${MS} < ${cursor.createdAt.toISOString()}::timestamptz`, and(sql`${MS} = ${cursor.createdAt.toISOString()}::timestamptz`, lt(auditEvents.id, cursor.id))),
       ),
     )
-    .orderBy(desc(auditEvents.occurredAt), desc(auditEvents.id))
+    .orderBy(desc(MS), desc(auditEvents.id))
     .limit(limit + 1);
   return paginate(rows, limit, (row) => ({ createdAt: row.occurredAt, id: row.id }));
 }

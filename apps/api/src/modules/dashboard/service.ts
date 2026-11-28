@@ -487,16 +487,19 @@ export class DashboardService {
     await this.authorize(actor, organizationId);
     const settledBefore = new Date(Date.now() - SETTLE_MS);
     const base = and(eq(auditEvents.organizationId, organizationId), inArray(auditEvents.action, [...ACTIVITY_ACTIONS]), lt(auditEvents.occurredAt, settledBefore));
+    // Cursors carry millisecond timestamps while occurred_at has microseconds: order and compare
+    // at millisecond precision so an event is never repeated or skipped across polls.
+    const ms = sql`date_trunc('milliseconds', ${auditEvents.occurredAt})`;
     let rows;
     if (options.after === undefined) {
-      rows = (await this.db.select().from(auditEvents).where(base).orderBy(desc(auditEvents.occurredAt), desc(auditEvents.id)).limit(options.limit)).reverse();
+      rows = (await this.db.select().from(auditEvents).where(base).orderBy(desc(ms), desc(auditEvents.id)).limit(options.limit)).reverse();
     } else {
       const after = options.after;
       rows = await this.db
         .select()
         .from(auditEvents)
-        .where(and(base, or(gt(auditEvents.occurredAt, after.createdAt), and(eq(auditEvents.occurredAt, after.createdAt), gt(auditEvents.id, after.id)))))
-        .orderBy(asc(auditEvents.occurredAt), asc(auditEvents.id))
+        .where(and(base, gte(auditEvents.occurredAt, after.createdAt), or(sql`${ms} > ${after.createdAt.toISOString()}::timestamptz`, and(sql`${ms} = ${after.createdAt.toISOString()}::timestamptz`, gt(auditEvents.id, after.id)))))
+        .orderBy(asc(ms), asc(auditEvents.id))
         .limit(options.limit + 1);
     }
     const hasMore = options.after !== undefined && rows.length > options.limit;

@@ -70,12 +70,12 @@ export type RiskLevel = (typeof RISK_LEVELS)[number];
 
 /**
  * Risk score: integer 0–100, an ORDINAL severity estimate — not a calibrated probability of fraud.
- * Bands: LOW 0–24, MEDIUM 25–49, HIGH 50–79, CRITICAL 80–100 (level and score must agree).
+ * Bands: LOW 0–29, MEDIUM 30–59, HIGH 60–89, CRITICAL 90–100 (level and score must agree).
  */
 export function riskLevelForScore(score: number): RiskLevel {
-  if (score >= 80) return "CRITICAL";
-  if (score >= 50) return "HIGH";
-  if (score >= 25) return "MEDIUM";
+  if (score >= 90) return "CRITICAL";
+  if (score >= 60) return "HIGH";
+  if (score >= 30) return "MEDIUM";
   return "LOW";
 }
 

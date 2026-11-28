@@ -17,8 +17,8 @@ export const thresholdsSchema = z
   .object({
     rapidWindowSeconds: z.number().int().min(10).max(3600).default(60),
     rapidMaxRequests: z.number().int().min(2).max(1000).default(6),
-    repeatedBlockWindowSeconds: z.number().int().min(60).max(86_400).default(3600),
-    repeatedBlockCount: z.number().int().min(2).max(100).default(3),
+    repeatedBlockWindowSeconds: z.number().int().min(60).max(86_400).default(900),
+    repeatedBlockCount: z.number().int().min(2).max(100).default(5),
     /** Basis points of max_per_payment at or above which a payment counts as "large". */
     largePaymentBps: z.number().int().min(1000).max(10_000).default(8000),
     deviationMultiplier: z.number().int().min(2).max(1000).default(5),
