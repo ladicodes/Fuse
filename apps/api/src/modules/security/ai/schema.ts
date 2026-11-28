@@ -22,17 +22,21 @@ export const aiOutputSchema = z
   .refine((value) => riskLevelForScore(value.riskScore) === value.riskLevel, { error: "riskLevel does not match the riskScore band", path: ["riskLevel"] });
 export type AiOutput = z.infer<typeof aiOutputSchema>;
 
-/** JSON Schema given to providers that support constrained decoding (validated again locally). */
+/**
+ * JSON Schema given to providers that support constrained decoding (validated again locally).
+ * Anthropic structured outputs reject numeric bounds (`minimum`/`maximum`) and array bounds
+ * (`maxItems`), so those limits are stated in the prompt and enforced by `aiOutputSchema` above:
+ * an out-of-range score or more than 10 signals is still a schema violation.
+ */
 export const AI_OUTPUT_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["riskLevel", "riskScore", "signals", "recommendation", "explanation"],
   properties: {
     riskLevel: { type: "string", enum: [...RISK_LEVELS] },
-    riskScore: { type: "integer", minimum: 0, maximum: 100 },
+    riskScore: { type: "integer" },
     signals: {
       type: "array",
-      maxItems: 10,
       items: {
         type: "object",
         additionalProperties: false,

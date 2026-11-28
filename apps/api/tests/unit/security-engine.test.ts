@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { scrubUntrusted, redactString } from "../../src/shared/redact.js";
 import { AiAnalyzer, boundContent, buildPrompt, type AiAnalysisInput } from "../../src/modules/security/ai/analyzer.js";
-import { parseAiOutput } from "../../src/modules/security/ai/schema.js";
+import { AI_OUTPUT_JSON_SCHEMA, parseAiOutput } from "../../src/modules/security/ai/schema.js";
 import { ScriptedAiProvider } from "../../src/modules/security/ai/scripted.js";
 import { behavioralSignals, type HistoryEntry } from "../../src/modules/security/behavioral.js";
 import { contextualSignals, normalizeForScan } from "../../src/modules/security/contextual.js";
@@ -42,6 +42,20 @@ describe("AI output schema (strict)", () => {
     expect(parseAiOutput("The payment is fine")).toMatchObject({ ok: false, reason: "invalid_json" });
     expect(parseAiOutput("```json\n{}\n```")).toMatchObject({ ok: false, reason: "invalid_json" });
     expect(parseAiOutput(" ".repeat(20_001))).toMatchObject({ ok: false, reason: "schema_violation" });
+  });
+
+  it("provider JSON Schema omits keywords Anthropic structured outputs reject (live 400 regression)", () => {
+    const unsupported = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems"];
+    const found: string[] = [];
+    const walk = (node: unknown, path: string): void => {
+      if (node === null || typeof node !== "object") return;
+      for (const [key, value] of Object.entries(node)) {
+        if (unsupported.includes(key)) found.push(`${path}.${key}`);
+        walk(value, `${path}.${key}`);
+      }
+    };
+    walk(AI_OUTPUT_JSON_SCHEMA, "$");
+    expect(found).toEqual([]);
   });
 });
 
