@@ -1,0 +1,11 @@
+{
+  "generatedAt": "2026-11-28T11:53:17.795Z",
+  "ai": {
+    "status": "UNVERIFIED",
+    "reason": "not configured (set AI_PROVIDER=anthropic and ANTHROPIC_API_KEY)"
+  },
+  "firecrawl": {
+    "status": "UNVERIFIED",
+    "reason": "not configured (set FIRECRAWL_API_KEY)"
+  }
+}
