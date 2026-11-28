@@ -6,13 +6,13 @@
 
 | Field | Value |
 |---|---|
-| Current stage | Part 5 — Integration, Security Audit and Final Verification (in progress) |
-| Current stage state | Part 4 complete — internal gate passed (docs/evidence/PART_4_REPORT.md); Part 5 in progress as authorized |
-| Completed stages | Part 1; Part 2; Part 3; Part 4 (internal gate) |
+| Current stage | All five backend stages implemented; awaiting final independent review and deployment authorization |
+| Current stage state | Part 4 and Part 5 complete (PART_4_REPORT.md, PART_5_REPORT.md, FINAL_VERIFICATION_REPORT.md) |
+| Completed stages | Part 1; Part 2; Part 3; Part 4; Part 5 |
 | Approved stages | **Part 1, Part 2, Part 3** |
-| Pending stages | Part 5 (authorized); final independent review of Parts 4–5 |
-| Next authorized action | Implement Part 4; on passing its internal gate (docs/evidence/PART_4_REPORT.md), implement Part 5. No deployment, push, PR or merge without explicit authorization. |
-| Git | Branch `feat/parts-4-5-security-final` (from `feat/parts-2-3-protocol`). Part 4 commits: `44ae4da` authorization record, `ad1f648` security engine, `c744932` tests, plus the Part 4 docs/report commit. No remote; nothing pushed; nothing merged; no deployment. |
+| Pending stages | None. Pending: final independent review of Parts 4–5; devnet deployment (needs authorization) |
+| Next authorized action | None. Await the user's final review. No deployment, push, PR, merge, upgrade-authority change or mainnet use without explicit authorization. |
+| Git | Branch `feat/parts-4-5-security-final` (from `feat/parts-2-3-protocol`). Commits: `44ae4da` authorization record, `ad1f648` Part 4 engine, `c744932` Part 4 tests, `7a587a6` Part 4 gate, `bb4092b` hackathon demo, `a5a97b3` Part 5 audit/review/CI, `ee8f5f4` Part 5 docs, plus the final verification commit. No remote; nothing pushed; nothing merged; no deployment. |
 
 ## Approval log
 
@@ -22,6 +22,11 @@
 | 2026-11-28 | Parts 4 and 5 | **Authorized** together: complete Part 4 and its internal gate (report `docs/evidence/PART_4_REPORT.md`), then Part 5 automatically. External deployment, mainnet, pushes, PRs and merges remain unauthorized. | Claude (per user instruction) |
 | 2026-11-27 | Part 1 | **Approved** after independent report-level review. All Part 1 decisions approved (native wallet auth D-004, TypeScript 6.0.3 D-002, signer-key proof of possession D-008, terminal revocation and fixed UTC-day windows D-014/D-017). Receipt-PDA replay protection (D-014) approved subject to secure replay protection and account lifecycle management. | Claude (per user instruction) |
 | 2026-11-27 | Parts 2 and 3 | **Authorized** together: complete Part 2, pass an internal verification gate (report in `docs/evidence/PART_2_REPORT.md`), then proceed automatically to Part 3 only if every mandatory Part 2 criterion is met. Stop on critical issues, failing mandatory tests or blockers to actual Solana execution. Part 4 must not be started. | Claude (per user instruction) |
+
+## Implemented functionality (Part 5)
+
+- Integration audit fixes (F5-01 validate cost limit, F5-02 dashboard truncation flag, SR-03 example), `npm run demo:hackathon` (Scenarios A–G + contrast).
+- `docs/SECURITY_REVIEW.md` (internal adversarial review), `docs/DEPLOYMENT.md` + `npm run devnet:preflight` (devnet-ready, not deployed), `docs/FRONTEND_INTEGRATION.md`, `docs/HACKATHON_DEMO.md`, README + executable SDK quickstart, `npm run openapi:check`, CI jobs for backend/program/solana (not executed on GitHub), esbuild advisory override.
 
 ## Implemented functionality (Part 4)
 
@@ -66,6 +71,19 @@
 - `@fuse/shared`: u64 base-unit amount codec and checked arithmetic, error code registry, envelopes.
 
 ## Test results (summary)
+
+Final cumulative run (Parts 1–5, from clean): **373 passed, 0 failed, 0 skipped**:
+
+| Layer | Passed |
+|---|---|
+| Rust | 9 |
+| Unit | 165 |
+| PostgreSQL | 101 |
+| LiteSVM | 52 |
+| Validator RPC | 5 |
+| End-to-end | 41 |
+
+All four demonstrations pass. Report: `docs/evidence/FINAL_VERIFICATION_REPORT.md`.
 
 Part 4 gate (cumulative): **369 automated tests, 0 failed, 0 skipped** — Rust 9, unit 164,
 PostgreSQL 99, LiteSVM program 52, validator RPC 5, end-to-end 40. Demonstrations: agentic threat

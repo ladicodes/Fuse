@@ -1,0 +1,63 @@
+
+##### clean (12:29:52)
+npm notice run clean
+npm notice run rm -rf packages/*/dist apps/*/dist packages/*/tsconfig.tsbuildinfo apps/*/tsconfig.tsbuildinfo
+exit 0
+
+##### build (12:29:53)
+exit 0
+
+##### lint (12:30:01)
+exit 0
+
+##### typecheck (12:30:20)
+exit 0
+
+##### program:build (12:30:27)
+exit 0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+     Running unittests src/lib.rs (/Users/mac/Documents/Fuse/target/debug/deps/fuse-078c63698c5331dd)
+1fb6d89a325f6f39d8096812f6edbb6c5842db33d370f7e7211425d26dc267e1  target/deploy/fuse.so
+
+##### IDL + client drift (12:30:30)
+IDL identical
+client drift lines:        0
+
+##### fresh migrations (12:30:30)
+Migrations: 0 previously applied, 8 applied now, 8 total. Up to date: true
+Migrations: 8 previously applied, 0 applied now, 8 total. Up to date: true
+
+##### test:all (12:30:33)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+ Test Files  10 passed (10)
+      Tests  165 passed (165)
+ Test Files  8 passed (8)
+      Tests  101 passed (101)
+ Test Files  4 passed (4)
+      Tests  52 passed (52)
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+ Test Files  5 passed (5)
+      Tests  41 passed (41)
+exit 0
+
+##### demo:compromised-signer (12:33:03)
+ALL INVARIANTS HELD — evidence written to /Users/mac/Documents/Fuse/docs/evidence/part2-compromised-signer.json
+
+##### demo:e2e (12:33:33)
+ALL 16 STEPS PASSED
+
+##### demo:agentic-threat (12:34:03)
+RESULT: all steps passed
+
+##### demo:hackathon (12:34:35)
+RESULT: all scenarios passed
+
+##### openapi (12:35:16)
+Wrote /Users/mac/Documents/Fuse/docs/openapi.json
+OpenAPI check passed: 60 paths, 70 operations, 68 documented endpoints all exist.
+
+##### audit (12:35:19)
+found 0 vulnerabilities
+
+##### done (12:35:20)

@@ -12,7 +12,7 @@ a mandatory approval gate; no stage starts without explicit written approval rec
 | 2 | Solana Vault and Financial Policy Engine | **Approved** |
 | 3 | Transaction Infrastructure and Developer SDK | **Approved** |
 | 4 | AI Security Engine, Incidents and Dashboard APIs | **Implemented — internal gate passed** (PART_4_REPORT.md) |
-| 5 | Integration, Security Audit and Final Verification | **In progress (authorized)** |
+| 5 | Integration, Security Audit and Final Verification | **Implemented — awaiting final independent review** (PART_5_REPORT.md) |
 
 ## Part 1 — delivered scope
 
@@ -63,9 +63,10 @@ activity feed (polling/SSE), webhooks if time permits.
 
 ## Part 5 — plan
 
-Full integration verification, demonstration scenarios A–F (C with actual Solana execution),
-adversarial review (`SECURITY_REVIEW.md`), full regression, devnet readiness (deployment only
-with explicit authorization), `FRONTEND_INTEGRATION.md`, complete README.
+Delivered: integration audit, demonstration scenarios A–G (`npm run demo:hackathon`), internal
+adversarial review (`SECURITY_REVIEW.md`), full regression, devnet readiness (`DEPLOYMENT.md`,
+read-only preflight; no deployment), `FRONTEND_INTEGRATION.md`, README and quickstart,
+`HACKATHON_DEMO.md`, CI jobs, dependency advisory fix.
 
 ## Explicitly deferred (unless authorized)
 

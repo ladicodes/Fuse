@@ -157,3 +157,25 @@ Issues found and fixed in Part 4 (internal review; regression tests added):
 | F4-05 | Low | AI prompt presented agent-supplied purpose/task as trusted facts | Split `factsComputedByFuse` / `agentDeclared`; unit test |
 | F4-06 | Medium | CORS allow-list lacked `PUT` → browsers could not call the owner-only settings endpoint | Added; HTTP preflight test |
 | F4-07 | Medium | Cost-bearing endpoints (AI analyze, Firecrawl research) only under the global rate limit | Per-route limit (≤ 30/window); DB test |
+
+## Part 5 — final cumulative verification (2026-11-28)
+
+The run started from `npm run clean`; the log is `docs/evidence/final-verification-log.txt`.
+
+| Suite | Passed | Failed | Skipped |
+|---|---|---|---|
+| Rust 9 · unit 165 · PostgreSQL 101 · LiteSVM 52 · validator RPC 5 · end-to-end 41 | **373** | 0 | 0 |
+
+Other checks:
+
+- **Static and build:** lint, typecheck and build pass.
+- **Program:** the build hash is unchanged; the IDL and client show no drift.
+- **Migrations:** 8 applied, then 0.
+- **OpenAPI:** unchanged; check passed (60 paths).
+- **Dependencies:** `npm audit` reports 0 vulnerabilities.
+- **Secrets:** the scan is clean.
+- **Demonstrations:** compromised signer 11/11, combined 16/16, agentic threat 8/8, hackathon A–G
+  all passed.
+- **Live AI, Firecrawl and devnet:** unverified (no credentials or network). Hosted CI was not executed.
+
+Part 5 findings: SR-01 – SR-05 (docs/SECURITY_REVIEW.md); none critical or high.
