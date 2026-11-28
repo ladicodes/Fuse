@@ -52,7 +52,7 @@ export interface JsonResponse<T = unknown> {
 
 export async function call<T = any>(
   app: ZodApp,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
   options: { token?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<JsonResponse<T>> {
