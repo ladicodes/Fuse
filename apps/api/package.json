@@ -16,6 +16,7 @@
     "demo:part1": "tsx --conditions=source src/scripts/demo-part1.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
     "@fastify/cors": "11.4.3",
     "@fastify/helmet": "13.2.0",
     "@fastify/rate-limit": "11.3.0",

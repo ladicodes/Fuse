@@ -1,5 +1,6 @@
 import { FUSE_PROGRAM_ADDRESS } from "@fuse/program-client";
 import { isAddress } from "@solana/addresses";
+import { SECURITY_MODES, type SecurityMode } from "@fuse/shared";
 import { z } from "zod";
 
 /**
@@ -68,6 +69,28 @@ const envSchema = z
     RECONCILIATION_WORKER_ENABLED: booleanString.default(true),
     RECONCILIATION_INTERVAL_MS: positiveInt(100, 600_000).default(2_000),
 
+    // Part 4 — security engine. Provider credentials are optional; without them the AI analyzer
+    // reports "not_configured" (advisory: recorded; required: fails closed).
+    SECURITY_DEFAULT_MODE: z.enum(SECURITY_MODES).default("advisory"),
+    AI_PROVIDER: z.enum(["none", "anthropic"]).default("none"),
+    AI_MODEL: z.string().regex(/^[a-z0-9.-]{3,64}$/, "must be a model identifier").default("claude-opus-5-5"),
+    AI_EFFORT: z.enum(["low", "medium", "high"]).default("low"),
+    AI_TIMEOUT_MS: positiveInt(1_000, 120_000).default(20_000),
+    AI_MAX_INPUT_CHARS: positiveInt(2_000, 100_000).default(24_000),
+    ANTHROPIC_API_KEY: z.string().min(20).optional(),
+    FIRECRAWL_API_KEY: z.string().min(8).optional(),
+    FIRECRAWL_API_URL: z.url().refine((value) => value.startsWith("https://"), "must use https").default("https://api.firecrawl.dev"),
+    RESEARCH_TIMEOUT_MS: positiveInt(1_000, 60_000).default(15_000),
+    RESEARCH_MAX_CONTENT_CHARS: positiveInt(1_000, 50_000).default(20_000),
+    /** Controlled demonstration fixtures (fixture:// URLs). Off by default in production. */
+    RESEARCH_FIXTURES_ENABLED: booleanString.optional(),
+    /** Bounded indexer of on-chain activity for Fuse vaults (runs inside the worker). */
+    CHAIN_INDEXER_ENABLED: booleanString.default(true),
+    CHAIN_INDEXER_PAGE_SIZE: positiveInt(5, 200).default(25),
+    /** Previous peppers accepted during rotation (verification only; new secrets use the current one). */
+    SESSION_TOKEN_PEPPER_PREVIOUS: secret.optional(),
+    API_KEY_PEPPER_PREVIOUS: secret.optional(),
+
     SESSION_TOKEN_PEPPER: secret,
     API_KEY_PEPPER: secret,
     SESSION_TTL_SECONDS: positiveInt(300, 604_800).default(43_200),
@@ -102,6 +125,15 @@ const envSchema = z
     if (env.SOLANA_CLUSTER === "mainnet") {
       // Mainnet use is not authorized for this project (no external audit). Refuse to start.
       ctx.addIssue({ code: "custom", path: ["SOLANA_CLUSTER"], message: "mainnet is not supported by this build" });
+    }
+    if (env.AI_PROVIDER === "anthropic" && env.ANTHROPIC_API_KEY === undefined) {
+      ctx.addIssue({ code: "custom", path: ["ANTHROPIC_API_KEY"], message: "is required when AI_PROVIDER=anthropic" });
+    }
+    if (env.SESSION_TOKEN_PEPPER_PREVIOUS !== undefined && env.SESSION_TOKEN_PEPPER_PREVIOUS === env.SESSION_TOKEN_PEPPER) {
+      ctx.addIssue({ code: "custom", path: ["SESSION_TOKEN_PEPPER_PREVIOUS"], message: "must differ from the current pepper" });
+    }
+    if (env.API_KEY_PEPPER_PREVIOUS !== undefined && env.API_KEY_PEPPER_PREVIOUS === env.API_KEY_PEPPER) {
+      ctx.addIssue({ code: "custom", path: ["API_KEY_PEPPER_PREVIOUS"], message: "must differ from the current pepper" });
     }
     if (env.NODE_ENV === "production") {
       productionChecks(env, ctx);
@@ -138,10 +170,11 @@ export interface AppConfig {
     uri: string;
     chainId: RawEnv["SOLANA_CLUSTER"];
     sessionTokenPepper: string;
+    previousSessionTokenPepper: string | undefined;
     sessionTtlSeconds: number;
     walletChallengeTtlSeconds: number;
   };
-  apiKeys: { pepper: string; maxActivePerAgent: number };
+  apiKeys: { pepper: string; previousPepper: string | undefined; maxActivePerAgent: number };
   solana: {
     cluster: RawEnv["SOLANA_CLUSTER"];
     rpcUrl: string;
@@ -150,6 +183,12 @@ export interface AppConfig {
     rpcTimeoutMs: number;
   };
   worker: { enabled: boolean; intervalMs: number };
+  security: {
+    defaultMode: SecurityMode;
+    ai: { provider: "none" | "anthropic"; model: string; effort: "low" | "medium" | "high"; timeoutMs: number; maxInputChars: number; anthropicApiKey: string | undefined };
+    research: { firecrawlApiKey: string | undefined; firecrawlApiUrl: string; timeoutMs: number; maxContentChars: number; fixturesEnabled: boolean };
+  };
+  indexer: { enabled: boolean; pageSize: number };
   cors: { allowedOrigins: string[] };
   rateLimit: { max: number; windowMs: number; authMax: number };
   docs: { enabled: boolean };
@@ -198,10 +237,11 @@ export function loadConfig(source: NodeJS.ProcessEnv | Record<string, string | u
       uri: env.AUTH_URI,
       chainId: env.SOLANA_CLUSTER,
       sessionTokenPepper: env.SESSION_TOKEN_PEPPER,
+      previousSessionTokenPepper: env.SESSION_TOKEN_PEPPER_PREVIOUS,
       sessionTtlSeconds: env.SESSION_TTL_SECONDS,
       walletChallengeTtlSeconds: env.WALLET_CHALLENGE_TTL_SECONDS,
     },
-    apiKeys: { pepper: env.API_KEY_PEPPER, maxActivePerAgent: env.API_KEY_MAX_ACTIVE_PER_AGENT },
+    apiKeys: { pepper: env.API_KEY_PEPPER, previousPepper: env.API_KEY_PEPPER_PREVIOUS, maxActivePerAgent: env.API_KEY_MAX_ACTIVE_PER_AGENT },
     solana: {
       cluster: env.SOLANA_CLUSTER,
       rpcUrl: env.SOLANA_RPC_URL,
@@ -210,6 +250,25 @@ export function loadConfig(source: NodeJS.ProcessEnv | Record<string, string | u
       rpcTimeoutMs: env.SOLANA_RPC_TIMEOUT_MS,
     },
     worker: { enabled: env.RECONCILIATION_WORKER_ENABLED, intervalMs: env.RECONCILIATION_INTERVAL_MS },
+    security: {
+      defaultMode: env.SECURITY_DEFAULT_MODE,
+      ai: {
+        provider: env.AI_PROVIDER,
+        model: env.AI_MODEL,
+        effort: env.AI_EFFORT,
+        timeoutMs: env.AI_TIMEOUT_MS,
+        maxInputChars: env.AI_MAX_INPUT_CHARS,
+        anthropicApiKey: env.ANTHROPIC_API_KEY,
+      },
+      research: {
+        firecrawlApiKey: env.FIRECRAWL_API_KEY,
+        firecrawlApiUrl: env.FIRECRAWL_API_URL.replace(/\/$/, ""),
+        timeoutMs: env.RESEARCH_TIMEOUT_MS,
+        maxContentChars: env.RESEARCH_MAX_CONTENT_CHARS,
+        fixturesEnabled: env.RESEARCH_FIXTURES_ENABLED ?? env.NODE_ENV !== "production",
+      },
+    },
+    indexer: { enabled: env.CHAIN_INDEXER_ENABLED, pageSize: env.CHAIN_INDEXER_PAGE_SIZE },
     cors: { allowedOrigins: env.CORS_ALLOWED_ORIGINS },
     rateLimit: { max: env.RATE_LIMIT_MAX, windowMs: env.RATE_LIMIT_WINDOW_MS, authMax: env.AUTH_RATE_LIMIT_MAX },
     docs: { enabled: env.API_DOCS_ENABLED ?? env.NODE_ENV !== "production" },

@@ -356,7 +356,12 @@ export class AuthService {
     }
     const digest = keyedDigest(this.config.auth.sessionTokenPepper, token, SESSION_DIGEST_DOMAIN);
     // Lookup by keyed digest: equality on a 256-bit HMAC is not a useful timing oracle.
-    const [session] = await this.db.select().from(userSessions).where(eq(userSessions.tokenDigest, digest));
+    let [session] = await this.db.select().from(userSessions).where(eq(userSessions.tokenDigest, digest));
+    const previous = this.config.auth.previousSessionTokenPepper;
+    if (session === undefined && previous !== undefined) {
+      // Pepper rotation: sessions issued under the previous pepper stay valid until they expire.
+      [session] = await this.db.select().from(userSessions).where(eq(userSessions.tokenDigest, keyedDigest(previous, token, SESSION_DIGEST_DOMAIN)));
+    }
     if (session === undefined) {
       throw new AppError("INVALID_CREDENTIALS", "Invalid session token");
     }
@@ -368,6 +373,25 @@ export class AuthService {
       await this.db.update(userSessions).set({ lastUsedAt: now }).where(eq(userSessions.id, session.id));
     }
     return { type: "user", userId: session.userId, sessionId: session.id, walletAddress: session.walletAddress };
+  }
+
+  /**
+   * Housekeeping: deletes expired/revoked sessions and expired challenges after a retention
+   * window, in bounded batches. Challenges that prove a linked wallet are kept (FK evidence).
+   */
+  public async purgeExpired(retentionDays = 7, batch = 1000): Promise<{ sessions: number; challenges: number }> {
+    const cutoff = new Date(this.clock.now().getTime() - retentionDays * 86_400_000);
+    const sessions = await this.db.execute(sql`
+      DELETE FROM ${userSessions} WHERE id IN (
+        SELECT id FROM ${userSessions} WHERE ${userSessions.expiresAt} < ${cutoff} OR ${userSessions.revokedAt} < ${cutoff} LIMIT ${batch}
+      ) RETURNING id`);
+    const challenges = await this.db.execute(sql`
+      DELETE FROM ${walletChallenges} WHERE id IN (
+        SELECT c.id FROM ${walletChallenges} c WHERE c.expires_at < ${cutoff}
+          AND NOT EXISTS (SELECT 1 FROM user_wallets w WHERE w.verification_challenge_id = c.id)
+        LIMIT ${batch}
+      ) RETURNING id`);
+    return { sessions: sessions.length, challenges: challenges.length };
   }
 
   public async logout(actor: UserPrincipal, requestId: string): Promise<void> {

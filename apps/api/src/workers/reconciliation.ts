@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { AdminTransactionService } from "../modules/onchain/admin-transactions.js";
+import type { ChainIndexer } from "../modules/indexer/chain-indexer.js";
 import type { PaymentReconciler } from "../modules/transactions/reconciler.js";
 
 /**
@@ -19,8 +20,21 @@ export class ReconciliationWorker {
     private readonly payments: PaymentReconciler,
     private readonly admin: AdminTransactionService,
     private readonly log: FastifyBaseLogger,
-    private readonly options: { intervalMs: number; batchSize: number; leaseMs: number },
+    private readonly options: {
+      intervalMs: number;
+      batchSize: number;
+      leaseMs: number;
+      /** Bounded chain-activity indexer (runs at most every indexEveryMs). */
+      indexer?: ChainIndexer | null;
+      indexEveryMs?: number;
+      /** Housekeeping (expired challenge/session purge), at most every maintenanceEveryMs. */
+      maintenance?: () => Promise<unknown>;
+      maintenanceEveryMs?: number;
+    },
   ) {}
+
+  private lastIndexAt = 0;
+  private lastMaintenanceAt = 0;
 
   public start(): void {
     if (!this.stopped) return;
@@ -51,6 +65,25 @@ export class ReconciliationWorker {
         await this.admin.reconcile(id);
       } catch (error) {
         this.log.error({ err: error, adminTransactionId: id }, "admin transaction reconciliation failed");
+      }
+    }
+    const now = Date.now();
+    const indexer = this.options.indexer ?? null;
+    if (indexer !== null && now - this.lastIndexAt >= (this.options.indexEveryMs ?? 5_000)) {
+      this.lastIndexAt = now;
+      try {
+        await indexer.tick();
+      } catch (error) {
+        this.log.error({ err: error }, "chain indexing failed");
+      }
+    }
+    const maintenance = this.options.maintenance;
+    if (maintenance !== undefined && now - this.lastMaintenanceAt >= (this.options.maintenanceEveryMs ?? 300_000)) {
+      this.lastMaintenanceAt = now;
+      try {
+        await maintenance();
+      } catch (error) {
+        this.log.error({ err: error }, "maintenance failed");
       }
     }
     return { payments: attemptIds.length, admin: adminIds.length };

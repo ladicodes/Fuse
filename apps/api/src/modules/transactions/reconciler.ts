@@ -9,6 +9,7 @@ import { extractCustomError, mapProgramError } from "../../blockchain/program-er
 import type { Clock } from "../../shared/clock.js";
 import { recordAudit } from "../audit/service.js";
 import { insertSnapshot, jsonSafe } from "../onchain/admin-transactions.js";
+import type { IncidentService } from "../security/incidents.js";
 import { receiptMatches } from "./service.js";
 
 const COMMITMENT_RANK = { processed: 0, confirmed: 1, finalized: 2 } as const;
@@ -38,6 +39,7 @@ export class PaymentReconciler {
     private readonly config: AppConfig,
     private readonly chain: FuseChain,
     private readonly clock: Clock,
+    private readonly incidents: IncidentService | null = null,
   ) {}
 
   public async reconcileRequest(requestId: string): Promise<ReconcileOutcome[]> {
@@ -90,6 +92,18 @@ export class PaymentReconciler {
           resolvedAt: now,
         });
         await this.audit(request, "payment.failed", { signature: attempt.signature, reason: mapped?.reason ?? null });
+        // Observed on-chain failure of a Fuse-prepared payment (backend monitoring; a failed
+        // Solana transaction cannot persist state on-chain).
+        await this.incidents?.recordOnchainFailure(this.db, {
+          organizationId: request.organizationId,
+          agentId: request.agentId,
+          vaultId: request.vaultId,
+          transactionRequestId: request.id,
+          signature: attempt.signature,
+          slot: status.slot,
+          programError: mapped === null ? null : { code: mapped.code, name: mapped.name, reason: mapped.reason ?? null },
+          origin: "fuse",
+        });
         return "failed";
       }
       if (status === null) {

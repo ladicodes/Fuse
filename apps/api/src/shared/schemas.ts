@@ -97,6 +97,8 @@ export const standardErrors = {
   404: errorEnvelope,
   409: errorEnvelope,
   413: errorEnvelope,
+  422: errorEnvelope,
   429: errorEnvelope,
   500: errorEnvelope,
+  503: errorEnvelope,
 } as const;

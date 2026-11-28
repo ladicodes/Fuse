@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { type Address, address } from "@solana/kit";
 import { derivePaymentId, findPolicyAddress, findReceiptAddress } from "@fuse/program-client";
-import { type PolicyReasonCode, PolicyReasons } from "@fuse/shared";
+import { type PolicyReasonCode, PolicyReasons, SecurityReasons } from "@fuse/shared";
 import type { AppConfig } from "../../config/env.js";
 import type { Database, DbExecutor } from "../../db/client.js";
 import {
@@ -17,7 +17,7 @@ import {
   type Vault,
 } from "../../db/schema.js";
 import { type Allowance, computeAllowance, precheckPayment } from "../../blockchain/allowance.js";
-import { type FuseChain, RpcUnavailableError } from "../../blockchain/chain.js";
+import { type FuseChain, type PolicyState, RpcUnavailableError } from "../../blockchain/chain.js";
 import { buildPay } from "../../blockchain/instructions.js";
 import { acceptSignature, prepareMessage } from "../../blockchain/messages.js";
 import { extractCustomError, mapProgramError } from "../../blockchain/program-errors.js";
@@ -29,7 +29,8 @@ import type { AgentPrincipal, Principal } from "../auth/principal.js";
 import { requireOrganizationPermission } from "../organizations/service.js";
 import { jsonSafe } from "../onchain/admin-transactions.js";
 import { intentHash } from "./intent.js";
-import type { SecurityAnalyzer, SecurityVerdict } from "./security.js";
+import type { Assessment, PaymentSecurityContext, SecurityEngine } from "../security/engine.js";
+import type { IncidentService } from "../security/incidents.js";
 import { assertTransition } from "./state-machine.js";
 
 export interface PaymentInput {
@@ -41,15 +42,26 @@ export interface PaymentInput {
   purpose: string;
   idempotencyKey: string;
   metadata?: Record<string, unknown> | undefined;
+  /** Optional security context (task, untrusted content, research ids). Not part of the intent. */
+  context?: PaymentSecurityContext | undefined;
 }
 
 export interface Evaluation {
-  /** null = all deterministic checks passed. */
+  /** First deterministic (on-chain-mirrored) violation; null = all deterministic checks passed. */
   reason: PolicyReasonCode | null;
+  /** Final refusal reason: a PolicyReasonCode (guaranteed) or a SecurityReasonCode (heuristic). */
+  blockReason: string | null;
   failureClass: FailureClass | null;
   detail: Record<string, unknown> | null;
   allowance: Allowance | null;
-  security: SecurityVerdict | null;
+  assessment: Assessment;
+}
+
+interface Deterministic {
+  reason: PolicyReasonCode | null;
+  detail: Record<string, unknown> | null;
+  allowance: Allowance | null;
+  policy: PolicyState | null;
 }
 
 /** Test-only fault hooks (production code passes none). Used to simulate crashes. */
@@ -87,7 +99,8 @@ export class PaymentService {
     private readonly config: AppConfig,
     private readonly chain: FuseChain,
     private readonly clock: Clock,
-    private readonly analyzer: SecurityAnalyzer,
+    private readonly engine: SecurityEngine,
+    private readonly incidents: IncidentService,
     private readonly faults: PaymentFaults = {},
   ) {
     this.programAddress = address(config.solana.programId);
@@ -139,14 +152,8 @@ export class PaymentService {
   }
 
   /** Deterministic evaluation against AUTHORITATIVE chain state (never the database cache). */
-  private async evaluate(r: Resolved, input: PaymentInput, organizationId: string): Promise<Evaluation> {
-    const block = (reason: PolicyReasonCode, detail: Record<string, unknown> | null = null, allowance: Allowance | null = null): Evaluation => ({
-      reason,
-      failureClass: "backend_rejection",
-      detail,
-      allowance,
-      security: null,
-    });
+  private async deterministic(r: Resolved, input: PaymentInput): Promise<Deterministic> {
+    const block = (reason: PolicyReasonCode, detail: Record<string, unknown> | null, allowance: Allowance | null, policy: PolicyState | null): Deterministic => ({ reason, detail, allowance, policy });
     const [vaultState, policy, recipientToken, clock] = await Promise.all([
       this.chain.getVault(address(r.vault.address)),
       this.chain.getPolicy(r.policyAddress),
@@ -154,20 +161,29 @@ export class PaymentService {
       this.chain.getClockUnixTimestamp(),
     ]);
     if (vaultState === null) throw new AppError("VAULT_NOT_ACTIVE", "The vault account does not exist on-chain");
-    if (policy === null) return block("NOT_DELEGATED");
+    if (policy === null) return block("NOT_DELEGATED", null, null, null);
     const allowance = computeAllowance(policy, vaultState.status, clock);
-    if (r.mint !== vaultState.mint) return block("MINT_MISMATCH", { vaultMint: vaultState.mint }, allowance);
-    if (recipientToken === null) return block("RECIPIENT_TOKEN_ACCOUNT_MISSING", { recipientTokenAccount: r.recipientTokenAccount }, allowance);
-    if (recipientToken.mint !== vaultState.mint) return block("MINT_MISMATCH", { recipientTokenMint: recipientToken.mint }, allowance);
+    if (r.mint !== vaultState.mint) return block("MINT_MISMATCH", { vaultMint: vaultState.mint }, allowance, policy);
+    if (recipientToken === null) return block("RECIPIENT_TOKEN_ACCOUNT_MISSING", { recipientTokenAccount: r.recipientTokenAccount }, allowance, policy);
+    if (recipientToken.mint !== vaultState.mint) return block("MINT_MISMATCH", { recipientTokenMint: recipientToken.mint }, allowance, policy);
     if (recipientToken.owner !== r.recipient || recipientToken.owner === r.vault.address) {
-      return block("INVALID_RECIPIENT_ACCOUNT", { tokenAccountAuthority: recipientToken.owner }, allowance);
+      return block("INVALID_RECIPIENT_ACCOUNT", { tokenAccountAuthority: recipientToken.owner }, allowance, policy);
     }
     const reason = precheckPayment(policy, vaultState.status, clock, input.amount, recipientToken.owner);
-    if (reason !== null) return block(reason, null, allowance);
+    if (reason !== null) return block(reason, null, allowance, policy);
     const vaultToken = await this.chain.getTokenAccount(vaultState.tokenAccount);
-    if (vaultToken === null || input.amount > vaultToken.amount) return block("INSUFFICIENT_VAULT_BALANCE", null, allowance);
+    if (vaultToken === null || input.amount > vaultToken.amount) return block("INSUFFICIENT_VAULT_BALANCE", null, allowance, policy);
+    return { reason: null, detail: null, allowance, policy };
+  }
 
-    const security = await this.analyzer.analyze({
+  /**
+   * Full evaluation (spec §3.2 step 6): deterministic policy checks, then the security engine
+   * (behavioral + contextual heuristics + AI per the organization's mode). The engine can only
+   * ADD reasons to refuse; it never overrides a deterministic rejection.
+   */
+  private async evaluate(r: Resolved, input: PaymentInput, organizationId: string, excludeRequestId?: string): Promise<Evaluation> {
+    const det = await this.deterministic(r, input);
+    const assessment = await this.engine.assess({
       organizationId,
       agentId: r.agentId,
       vaultId: r.vault.id,
@@ -175,12 +191,15 @@ export class PaymentService {
       mint: r.mint,
       amount: input.amount,
       purpose: input.purpose,
-      metadata: input.metadata ?? {},
+      idempotencyKey: input.idempotencyKey,
+      context: input.context ?? null,
+      policy: det.policy,
+      allowance: det.allowance,
+      policyViolation: det.reason === null ? null : { reason: det.reason, detail: det.detail },
+      excludeRequestId,
     });
-    if (security.decision === "block") {
-      return { reason: null, failureClass: "backend_rejection", detail: { securityReason: security.reasonCode }, allowance, security };
-    }
-    return { reason: null, failureClass: null, detail: null, allowance, security };
+    const blocked = assessment.decision === "block";
+    return { reason: det.reason, blockReason: blocked ? assessment.reasonCode : null, failureClass: blocked ? "backend_rejection" : null, detail: det.detail, allowance: det.allowance, assessment };
   }
 
   /** Read-only validation: same checks as prepare, nothing persisted, nothing signed. */
@@ -247,38 +266,42 @@ export class PaymentService {
           return { request, attempt: null, created: true, evaluation: null };
         }
         if (evaluation === null) throw new Error("unreachable");
-        if (evaluation.reason !== null || evaluation.security?.decision === "block") {
+        const securityAnalysis = jsonSafe(evaluation.assessment).value as Record<string, unknown>;
+        if (evaluation.blockReason !== null) {
           const [request] = await tx
             .insert(transactionRequests)
             .values({
               ...base,
               state: "BLOCKED",
               failureClass: "backend_rejection",
-              reasonCode: evaluation.reason ?? `SECURITY:${evaluation.security?.reasonCode ?? "BLOCKED"}`,
+              reasonCode: evaluation.blockReason,
               reasonDetail: evaluation.detail,
-              securityAnalysis: evaluation.security === null ? null : jsonSafe(evaluation.security),
+              securityAnalysis,
               resolvedAt: now,
             })
             .returning();
           if (request === undefined) throw new Error("insert returned no row");
-          await this.audit(tx, request, "payment.blocked", requestId, { reason: request.reasonCode });
+          await this.audit(tx, request, "payment.blocked", requestId, { reason: request.reasonCode, blockedBy: evaluation.assessment.blockedBy, recipient: request.recipient });
+          await this.incidents.recordForAssessment(tx, request, evaluation.assessment);
           return { request, attempt: null, created: true, evaluation };
         }
         const built = await this.buildAttempt(r, input.amount);
         if (built.simulationReason !== null) {
           const [request] = await tx
             .insert(transactionRequests)
-            .values({ ...base, state: "BLOCKED", failureClass: "simulation_rejection", reasonCode: built.simulationReason, reasonDetail: built.simulation, resolvedAt: now })
+            .values({ ...base, state: "BLOCKED", failureClass: "simulation_rejection", reasonCode: built.simulationReason, reasonDetail: built.simulation, securityAnalysis, resolvedAt: now })
             .returning();
           if (request === undefined) throw new Error("insert returned no row");
-          await this.audit(tx, request, "payment.blocked", requestId, { reason: built.simulationReason, stage: "simulation" });
+          await this.audit(tx, request, "payment.blocked", requestId, { reason: built.simulationReason, stage: "simulation", recipient: request.recipient });
+          await this.incidents.recordSimulationRejection(tx, request, built.simulationReason, built.simulation);
           return { request, attempt: null, created: true, evaluation };
         }
         const [request] = await tx
           .insert(transactionRequests)
-          .values({ ...base, state: "AWAITING_SIGNATURE", securityAnalysis: evaluation.security === null ? null : jsonSafe(evaluation.security) })
+          .values({ ...base, state: "AWAITING_SIGNATURE", securityAnalysis })
           .returning();
         if (request === undefined) throw new Error("insert returned no row");
+        await this.incidents.recordForAssessment(tx, request, evaluation.assessment);
         const [attempt] = await tx.insert(transactionAttempts).values({ ...built.attempt, requestId: request.id, attemptNumber: 1, createdAt: now }).returning();
         await this.audit(tx, request, "payment.prepared", requestId, { messageHash: built.attempt.messageHash });
         return { request, attempt: attempt ?? null, created: true, evaluation };
@@ -326,25 +349,30 @@ export class PaymentService {
           : await this.transition(request, "CONFIRMED", { confirmedSignature: signature, confirmedSlot: settled.slot, resolvedAt: this.clock.now() });
       return { request, attempt, evaluation: null };
     }
-    const evaluation = await this.chainCall(() => this.evaluate(r, input, principal.organizationId));
-    if (evaluation.reason !== null || evaluation.security?.decision === "block") {
+    // The original request's own security context is re-used (the stored assessment is replaced).
+    const evaluation = await this.chainCall(() => this.evaluate(r, input, principal.organizationId, request.id));
+    const securityAnalysis = jsonSafe(evaluation.assessment).value as Record<string, unknown>;
+    if (evaluation.blockReason !== null) {
       request = await this.transition(request, "BLOCKED", {
         failureClass: "backend_rejection",
-        reasonCode: evaluation.reason ?? "SECURITY:BLOCKED",
+        reasonCode: evaluation.blockReason,
         reasonDetail: evaluation.detail,
+        securityAnalysis,
         resolvedAt: this.clock.now(),
       });
-      await this.audit(this.db, request, "payment.blocked", requestId, { reason: request.reasonCode, stage: "re-prepare" });
+      await this.audit(this.db, request, "payment.blocked", requestId, { reason: request.reasonCode, stage: "re-prepare", blockedBy: evaluation.assessment.blockedBy, recipient: request.recipient });
+      await this.incidents.recordForAssessment(this.db, request, evaluation.assessment);
       return { request, attempt, evaluation };
     }
     const built = await this.buildAttempt(r, input.amount);
     if (built.simulationReason !== null) {
-      request = await this.transition(request, "BLOCKED", { failureClass: "simulation_rejection", reasonCode: built.simulationReason, reasonDetail: built.simulation, resolvedAt: this.clock.now() });
+      request = await this.transition(request, "BLOCKED", { failureClass: "simulation_rejection", reasonCode: built.simulationReason, reasonDetail: built.simulation, securityAnalysis, resolvedAt: this.clock.now() });
+      await this.incidents.recordSimulationRejection(this.db, request, built.simulationReason, built.simulation);
       return { request, attempt, evaluation };
     }
     const number = (attempt?.attemptNumber ?? 0) + 1;
     const [next] = await this.db.insert(transactionAttempts).values({ ...built.attempt, requestId: request.id, attemptNumber: number, createdAt: this.clock.now() }).returning();
-    request = await this.transition(request, "AWAITING_SIGNATURE", { failureClass: null, reasonCode: null });
+    request = await this.transition(request, "AWAITING_SIGNATURE", { failureClass: null, reasonCode: null, securityAnalysis });
     await this.audit(this.db, request, "payment.re_prepared", requestId, { attemptNumber: number });
     return { request, attempt: next ?? null, evaluation };
   }
@@ -577,7 +605,9 @@ export function receiptMatches(
 
 export function reasonView(code: string | null) {
   if (code === null) return null;
-  const known = (PolicyReasons as Record<string, { guaranteed: boolean; message: string } | undefined>)[code];
+  const known =
+    (PolicyReasons as Record<string, { guaranteed: boolean; message: string } | undefined>)[code] ??
+    (SecurityReasons as Record<string, { guaranteed: boolean; message: string } | undefined>)[code];
   return { code, message: known?.message ?? "Rejected", guaranteed: known?.guaranteed ?? false };
 }
 

@@ -12,14 +12,28 @@ export const REDACTED = "[REDACTED]";
 
 const CREDENTIAL_PATTERN = /fuse_(ak|sess)_[A-Za-z0-9_-]+/g;
 const BEARER_PATTERN = /(bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
+/** Third-party provider credentials (Anthropic, Firecrawl) — never logged even if echoed back. */
+const PROVIDER_KEY_PATTERN = /\b(sk-ant-[A-Za-z0-9_-]{8,}|fc-[A-Za-z0-9]{16,})/g;
 
 const SENSITIVE_KEY = /(authorization|cookie|password|passphrase|secret|token|api[-_]?key|private[-_]?key|pepper|seed|mnemonic|signature_secret)/i;
 
 export function redactString(value: string): string {
-  return value.replace(CREDENTIAL_PATTERN, (_match, kind: string) => `fuse_${kind}_${REDACTED}`).replace(
-    BEARER_PATTERN,
-    (_match, prefix: string) => `${prefix}${REDACTED}`,
-  );
+  return value
+    .replace(CREDENTIAL_PATTERN, (_match, kind: string) => `fuse_${kind}_${REDACTED}`)
+    .replace(BEARER_PATTERN, (_match, prefix: string) => `${prefix}${REDACTED}`)
+    .replace(PROVIDER_KEY_PATTERN, REDACTED);
+}
+
+/**
+ * Stricter scrubbing for UNTRUSTED content that Fuse stores as evidence or forwards to an AI
+ * provider: also removes material shaped like Solana secret keys (64-byte base58 strings and
+ * 64-number JSON keypair arrays). Public signatures share the 64-byte base58 shape and are
+ * removed too — acceptable for evidence excerpts, which never need them.
+ */
+const BASE58_64_BYTES = /\b[1-9A-HJ-NP-Za-km-z]{85,90}\b/g;
+const KEYPAIR_ARRAY = /\[\s*(\d{1,3}\s*,\s*){63}\d{1,3}\s*\]/g;
+export function scrubUntrusted(value: string): string {
+  return redactString(value).replace(KEYPAIR_ARRAY, "[REDACTED_KEY_MATERIAL]").replace(BASE58_64_BYTES, "[REDACTED_KEY_MATERIAL]");
 }
 
 export function isSensitiveKey(key: string): boolean {

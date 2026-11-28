@@ -28,7 +28,18 @@ import { registerOnchainRoutes } from "./modules/onchain/routes.js";
 import { VaultService } from "./modules/onchain/vaults.js";
 import { PaymentReconciler } from "./modules/transactions/reconciler.js";
 import { registerTransactionRoutes } from "./modules/transactions/routes.js";
-import { PassThroughSecurityAnalyzer, type SecurityAnalyzer } from "./modules/transactions/security.js";
+import { DashboardService } from "./modules/dashboard/service.js";
+import { registerDashboardRoutes } from "./modules/dashboard/routes.js";
+import { ChainIndexer } from "./modules/indexer/chain-indexer.js";
+import type { Resolver } from "./modules/research/url-guard.js";
+import { ResearchService } from "./modules/research/service.js";
+import { AiAnalyzer, type AiProvider } from "./modules/security/ai/analyzer.js";
+import { AnthropicProvider } from "./modules/security/ai/anthropic.js";
+import { EmergencyService } from "./modules/security/emergency.js";
+import { SecurityEngine } from "./modules/security/engine.js";
+import { IncidentService } from "./modules/security/incidents.js";
+import { registerSecurityRoutes } from "./modules/security/routes.js";
+import { SecuritySettingsService } from "./modules/security/settings.js";
 import { type PaymentFaults, PaymentService } from "./modules/transactions/service.js";
 import { ReconciliationWorker } from "./workers/reconciliation.js";
 
@@ -52,8 +63,14 @@ export interface BuildAppOptions {
   logDestination?: DestinationStream;
   /** Chain client override (tests inject an RPC that fails in controlled ways). */
   chain?: FuseChain;
-  /** Part 4 seam; Part 3 uses the pass-through analyzer. */
-  securityAnalyzer?: SecurityAnalyzer;
+  /**
+   * AI provider override (tests inject the labelled ScriptedAiProvider; `null` = none).
+   * Default: built from configuration (AI_PROVIDER / ANTHROPIC_API_KEY).
+   */
+  aiProvider?: AiProvider | null;
+  /** Research fetch/DNS overrides (tests). */
+  researchFetch?: typeof fetch;
+  researchResolver?: Resolver;
   /** Test-only crash simulation hooks. */
   paymentFaults?: PaymentFaults;
   /** Start the background reconciliation worker (default: config.worker.enabled). */
@@ -107,19 +124,54 @@ export async function buildApp(options: BuildAppOptions): Promise<ZodApp> {
 
   const chain = options.chain ?? new FuseChain(config);
   const adminTransactions = new AdminTransactionService(database.db, chain, clock, config.solana.commitment);
-  const reconciler = new PaymentReconciler(database.db, config, chain, clock);
-  const worker = new ReconciliationWorker(reconciler, adminTransactions, app.log, { intervalMs: config.worker.intervalMs, batchSize: 25, leaseMs: 15_000 });
+  const incidents = new IncidentService(database.db, clock);
+  const reconciler = new PaymentReconciler(database.db, config, chain, clock, incidents);
+  const securitySettings = new SecuritySettingsService(database.db, config, clock);
+  const aiConfig = config.security.ai;
+  const aiProvider =
+    options.aiProvider !== undefined
+      ? options.aiProvider
+      : aiConfig.provider === "anthropic" && aiConfig.anthropicApiKey !== undefined
+        ? new AnthropicProvider(aiConfig.anthropicApiKey, aiConfig.model, aiConfig.effort, aiConfig.timeoutMs)
+        : null;
+  const engine = new SecurityEngine(database.db, securitySettings, new AiAnalyzer(aiProvider, aiConfig.timeoutMs), clock, aiConfig.maxInputChars);
+  const agentService = new AgentService(database.db);
+  const apiKeyService = new ApiKeyService(database.db, config, clock);
+  const vaultService = new VaultService(database.db, config, chain, clock, adminTransactions);
+  const indexer = new ChainIndexer(database.db, chain, clock, incidents, { pageSize: config.indexer.pageSize, maxVaultsPerTick: 5 });
+  const auth = new AuthService(database.db, config, clock);
+  const worker = new ReconciliationWorker(reconciler, adminTransactions, app.log, {
+    intervalMs: config.worker.intervalMs,
+    batchSize: 25,
+    leaseMs: 15_000,
+    indexer: config.indexer.enabled ? indexer : null,
+    indexEveryMs: 5_000,
+    maintenance: () => auth.purgeExpired(),
+    maintenanceEveryMs: 300_000,
+  });
   const services: Services = {
-    auth: new AuthService(database.db, config, clock),
+    auth,
     organizations: new OrganizationService(database.db),
-    agents: new AgentService(database.db),
-    apiKeys: new ApiKeyService(database.db, config, clock),
+    agents: agentService,
+    apiKeys: apiKeyService,
     chain,
     adminTransactions,
-    onchain: { vaults: new VaultService(database.db, config, chain, clock, adminTransactions) },
-    payments: new PaymentService(database.db, config, chain, clock, options.securityAnalyzer ?? new PassThroughSecurityAnalyzer(), options.paymentFaults),
+    onchain: { vaults: vaultService },
+    payments: new PaymentService(database.db, config, chain, clock, engine, incidents, options.paymentFaults),
     reconciler,
     worker,
+    indexer,
+    security: {
+      settings: securitySettings,
+      engine,
+      incidents,
+      emergency: new EmergencyService(database.db, chain, clock, agentService, apiKeyService, vaultService),
+    },
+    research: new ResearchService(database.db, config, clock, {
+      ...(options.researchFetch === undefined ? {} : { fetchImpl: options.researchFetch }),
+      ...(options.researchResolver === undefined ? {} : { resolver: options.researchResolver }),
+    }),
+    dashboard: new DashboardService(database.db, chain, clock, incidents, securitySettings),
     agentSigner: async (agentId) => {
       const [row] = await database.db.select({ publicKey: agents.publicKey }).from(agents).where(eq(agents.id, agentId));
       return row?.publicKey ?? null;
@@ -141,6 +193,8 @@ export async function buildApp(options: BuildAppOptions): Promise<ZodApp> {
   registerApiKeyRoutes(app, ctx);
   registerOnchainRoutes(app, ctx);
   registerTransactionRoutes(app, ctx);
+  registerSecurityRoutes(app, ctx);
+  registerDashboardRoutes(app, ctx);
 
   if (options.startWorker ?? config.worker.enabled) {
     worker.start();

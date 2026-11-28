@@ -34,6 +34,12 @@ export const PERMISSIONS = {
   "vaults:manage": ["owner"],
   "vaults:contain": ["owner", "operator"],
   "transactions:read": ["owner", "operator"],
+  // Part 4 — security engine. Operators triage incidents; only owners change the security mode
+  // (a mode downgrade weakens protection, so it is a "grant" action).
+  "security:read": ["owner", "operator"],
+  "security:triage": ["owner", "operator"],
+  "security:configure": ["owner"],
+  "dashboard:read": ["owner", "operator"],
 } as const satisfies Record<string, readonly OrganizationRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

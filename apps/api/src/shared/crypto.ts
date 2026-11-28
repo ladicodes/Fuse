@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { getBase58Decoder } from "@solana/codecs-strings";
 
 const base58 = getBase58Decoder();
@@ -38,4 +38,9 @@ export function digestsEqual(a: string, b: string): boolean {
     return false;
   }
   return timingSafeEqual(left, right);
+}
+
+/** SHA-256 hex digest of UTF-8 text (content fingerprints; not a secret derivation). */
+export function sha256Hex(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
 }

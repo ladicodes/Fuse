@@ -284,7 +284,7 @@ export class AdminTransactionService {
         outcome: state === "confirmed" ? "success" : "failure",
         resourceType: "admin_transaction",
         resourceId: row.id,
-        metadata: { kind: row.kind, signature: row.signature, slot: outcome.slot?.toString() ?? null },
+        metadata: { kind: row.kind, signature: row.signature, slot: outcome.slot?.toString() ?? null, vaultId: row.vaultId, policyId: row.policyId },
       });
     });
   }

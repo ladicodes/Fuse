@@ -22,6 +22,9 @@ describe("role permission matrix", () => {
       "vaults:read",
       "vaults:contain",
       "transactions:read",
+      "security:read",
+      "security:triage",
+      "dashboard:read",
     ];
     const operatorDenied: Permission[] = [
       "organization:update",
@@ -31,6 +34,8 @@ describe("role permission matrix", () => {
       "api_keys:issue",
       "vaults:create",
       "vaults:manage",
+      // Changing the security mode can weaken protection (e.g. required -> advisory): owner only.
+      "security:configure",
     ];
     for (const permission of operatorAllowed) expect(roleHasPermission("operator", permission)).toBe(true);
     for (const permission of operatorDenied) expect(roleHasPermission("operator", permission)).toBe(false);

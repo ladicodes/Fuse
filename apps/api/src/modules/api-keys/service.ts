@@ -233,7 +233,11 @@ export class ApiKeyService {
       .from(agentApiKeys)
       .innerJoin(agents, and(eq(agents.id, agentApiKeys.agentId), eq(agents.organizationId, agentApiKeys.organizationId)))
       .where(eq(agentApiKeys.keyPrefix, parsed.prefix));
-    const matches = digestsEqual(presentedDigest, row?.key.keyDigest ?? DUMMY_DIGEST);
+    const previous = this.config.apiKeys.previousPepper;
+    // Pepper rotation: keys issued under the previous pepper keep working until rotated/revoked.
+    const matches =
+      digestsEqual(presentedDigest, row?.key.keyDigest ?? DUMMY_DIGEST) ||
+      (previous !== undefined && digestsEqual(keyedDigest(previous, token, API_KEY_DIGEST_DOMAIN), row?.key.keyDigest ?? DUMMY_DIGEST));
     if (row === undefined || !matches) {
       throw new AppError("INVALID_CREDENTIALS", "Invalid API key");
     }
