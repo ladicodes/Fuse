@@ -20,6 +20,7 @@ import {
   createSolanaRpc,
   type EncodedAccount,
   fetchEncodedAccount,
+  fetchEncodedAccounts,
 
   type Signature,
   type SolanaRpcApi,
@@ -98,6 +99,12 @@ export function toPolicyState(policy: Address, p: AgentPolicy): PolicyState {
     updatedAt: p.updatedAt,
     revokedAt: p.revokedAt,
   };
+}
+
+function startsWith(data: ReadonlyUint8Array, prefix: ReadonlyUint8Array): boolean {
+  if (data.length < prefix.length) return false;
+  for (let i = 0; i < prefix.length; i += 1) if (data[i] !== prefix[i]) return false;
+  return true;
 }
 
 /** Raised when the RPC cannot be reached or times out. Never conflated with on-chain results. */
@@ -247,6 +254,90 @@ export class FuseChain {
     return this.call("getSignaturesForAddress", () =>
       this.rpc.getSignaturesForAddress(target, { limit, commitment: this.commitment }).send({ abortSignal: this.signal() }),
     );
+  }
+
+  /** One page of signatures (newest first) strictly between `until` (exclusive) and `before`. */
+  public async getSignaturesPage(target: Address, options: { limit: number; before?: string | undefined; until?: string | undefined }) {
+    return this.call("getSignaturesForAddress", () =>
+      this.rpc
+        .getSignaturesForAddress(target, {
+          limit: options.limit,
+          commitment: this.commitment,
+          ...(options.before === undefined ? {} : { before: options.before as Signature }),
+          ...(options.until === undefined ? {} : { until: options.until as Signature }),
+        })
+        .send({ abortSignal: this.signal() }),
+    );
+  }
+
+  /**
+   * A landed transaction's top-level instructions with resolved account addresses (legacy and v0
+   * incl. loaded lookup-table addresses), its slot, block time and error. null if not (yet)
+   * available at the configured commitment.
+   */
+  public async getTransactionInstructions(sig: string): Promise<{
+    slot: bigint;
+    blockTime: bigint | null;
+    err: unknown;
+    instructions: { programAddress: string; accounts: string[]; dataBase58: string }[];
+  } | null> {
+    const tx = await this.call("getTransaction", () =>
+      this.rpc.getTransaction(sig as Signature, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: this.commitment }).send({ abortSignal: this.signal() }),
+    );
+    if (tx === null) return null;
+    const message = tx.transaction.message;
+    const loaded = tx.meta?.loadedAddresses;
+    const keys: string[] = [...message.accountKeys, ...(loaded?.writable ?? []), ...(loaded?.readonly ?? [])];
+    return {
+      slot: tx.slot,
+      blockTime: tx.blockTime,
+      err: tx.meta?.err ?? null,
+      instructions: message.instructions.map((ix) => ({
+        programAddress: keys[ix.programIdIndex] ?? "",
+        accounts: ix.accounts.map((index) => keys[index] ?? ""),
+        dataBase58: ix.data,
+      })),
+    };
+  }
+
+  /** Batched account reads (one RPC call; no N+1). Missing accounts are null. */
+  public async getVaultsAndPolicies(vaultAddresses: Address[], policyAddresses: Address[]): Promise<{ vaults: Map<string, VaultState>; policies: Map<string, PolicyState> }> {
+    const all = [...vaultAddresses, ...policyAddresses];
+    const vaultsOut = new Map<string, VaultState>();
+    const policiesOut = new Map<string, PolicyState>();
+    for (let offset = 0; offset < all.length; offset += 100) {
+      const chunk = all.slice(offset, offset + 100);
+      const accounts = await this.call("getMultipleAccounts", () => fetchEncodedAccounts(this.rpc, chunk, { commitment: this.commitment, abortSignal: this.signal() }));
+      for (const account of accounts) {
+        if (!account.exists || account.programAddress !== this.programAddress) continue;
+        try {
+          if (startsWith(account.data, VAULT_DISCRIMINATOR)) vaultsOut.set(account.address, toVaultState(account.address, decodeVault(account).data));
+          else if (startsWith(account.data, AGENT_POLICY_DISCRIMINATOR)) policiesOut.set(account.address, toPolicyState(account.address, decodeAgentPolicy(account).data));
+        } catch {
+          // Not decodable as the expected type: treated as missing.
+        }
+      }
+    }
+    return { vaults: vaultsOut, policies: policiesOut };
+  }
+
+  /** Batched classic SPL token balances. */
+  public async getTokenBalances(tokenAccounts: Address[]): Promise<Map<string, { amount: bigint; mint: Address }>> {
+    const out = new Map<string, { amount: bigint; mint: Address }>();
+    for (let offset = 0; offset < tokenAccounts.length; offset += 100) {
+      const chunk = tokenAccounts.slice(offset, offset + 100);
+      const accounts = await this.call("getMultipleAccounts", () => fetchEncodedAccounts(this.rpc, chunk, { commitment: this.commitment, abortSignal: this.signal() }));
+      for (const account of accounts) {
+        if (!account.exists || account.programAddress !== TOKEN_PROGRAM_ADDRESS || account.data.length !== 165) continue;
+        try {
+          const { data } = decodeToken(account);
+          out.set(account.address, { amount: data.amount, mint: data.mint });
+        } catch {
+          // ignore malformed
+        }
+      }
+    }
+    return out;
   }
 
   public async getSlot(): Promise<bigint> {
