@@ -1,7 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { useState } from "react";
 import { Check, Copy, Moon, Sun } from "lucide-react";
-import type { Decision } from "../lib/types";
 import { short } from "../lib/format";
 import { useTheme } from "../lib/theme";
 
@@ -70,26 +69,6 @@ export function OrbAction({ icon, label, onClick, tone = "fuse" }: { icon: React
       <span className="text-center text-xs text-muted group-hover:text-fg">{label}</span>
     </button>
   );
-}
-
-const DECISION_STYLE: Record<Decision, string> = {
-  authorized: "bg-ok-dim text-ok",
-  approved: "bg-ok-dim text-ok",
-  blocked: "bg-bad-dim text-bad",
-  pending: "bg-hold-dim text-hold",
-  rejected: "bg-raised text-muted",
-};
-
-const DECISION_LABEL: Record<Decision, string> = {
-  authorized: "Authorized",
-  approved: "Approved",
-  blocked: "Blocked",
-  pending: "Needs approval",
-  rejected: "Rejected",
-};
-
-export function DecisionBadge({ decision }: { decision: Decision }) {
-  return <span className={cx("inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-medium", DECISION_STYLE[decision])}>{DECISION_LABEL[decision]}</span>;
 }
 
 export function Chip({ children, className }: { children: ReactNode; className?: string }) {

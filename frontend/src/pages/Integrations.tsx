@@ -1,49 +1,69 @@
-import { useState } from "react";
-import { Database, Globe, Plus, RotateCcw, Server, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bot, Database, Globe, Server, Zap } from "lucide-react";
 import { PageHeader } from "../layouts/ConsoleLayout";
-import { Address, Button, Card, CardHeader, Field, Input } from "../components/ui";
-import { PROGRAMS } from "../lib/addresses";
-import { useStore } from "../state/store";
+import { Address, Card } from "../components/ui";
+import { CLUSTER } from "../live/api";
+import { useLive } from "../live/session";
 
-const ITEMS = [
-  {
-    icon: Server,
-    name: "Fuse program",
-    status: "Simulated",
-    body: "Anchor program that owns the vault token account through a PDA. Policy, spend window, and revoked flag live in the vault account.",
-    detail: PROGRAMS.fuse,
-  },
-  {
-    icon: Zap,
-    name: "x402 payments",
-    status: "Simulated",
-    body: "Paid APIs answer 402 Payment Required with a price and pay-to address. The agent pays through fuse::pay and retries with the payment proof.",
-  },
-  {
-    icon: Globe,
-    name: "Firecrawl",
-    status: "Simulated",
-    body: "Scrapes the untrusted pages the agent reads. The attack simulator uses a recorded page with hidden instructions.",
-  },
-  {
-    icon: Database,
-    name: "Supabase",
-    status: "Simulated",
-    body: "Stores decoded program events for alerting and the audit trail. Events currently stay in this browser.",
-  },
-];
+const PROGRAM_ID = "2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9";
+
+type Status = { ai: { configured: boolean; provider: string | null; model: string | null; live: boolean }; research: { firecrawl: boolean; fixtures: boolean } };
 
 export function Integrations() {
-  const { state, dispatch } = useStore();
-  const [deposit, setDeposit] = useState("1000");
+  const { api, signedIn } = useLive();
+  const [status, setStatus] = useState<Status | null>(null);
+  const [apiUp, setApiUp] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    api.health().then(() => setApiUp(true), () => setApiUp(false));
+    if (signedIn) api.securityStatus().then(setStatus, () => setStatus(null));
+  }, [api, signedIn]);
+
+  const unknown = signedIn ? "Checking…" : "Sign in to check";
+  const items = [
+    {
+      icon: Server,
+      name: "Fuse program",
+      status: `Deployed · ${CLUSTER}`,
+      tone: "ok",
+      body: "Anchor program that owns each vault's token account through a PDA. Per-payment, daily and lifetime limits, the recipient allowlist, validity window, pause, revoke and replay protection are enforced on-chain.",
+      detail: PROGRAM_ID,
+    },
+    {
+      icon: Database,
+      name: "Fuse API and database",
+      status: apiUp === null ? "Checking…" : apiUp ? "Connected" : "Unreachable",
+      tone: apiUp ? "ok" : apiUp === false ? "bad" : "muted",
+      body: "Fastify API on PostgreSQL (Supabase in deployment). Wallet sign-in, owner-signed admin transactions, payment lifecycle, incidents and the activity feed.",
+    },
+    {
+      icon: Bot,
+      name: "Claude security analysis",
+      status: status ? (status.ai.configured ? `${status.ai.live ? "Live" : "Configured"} · ${status.ai.model ?? status.ai.provider}` : "Not configured") : unknown,
+      tone: status?.ai.configured ? "ok" : "muted",
+      body: "Reads the payment context and research content and returns a risk assessment. This is a backend control: it never overrides or replaces the on-chain policy.",
+    },
+    {
+      icon: Globe,
+      name: "Firecrawl research",
+      status: status ? (status.research.firecrawl ? "Configured" : status.research.fixtures ? "Fixtures only" : "Not configured") : unknown,
+      tone: status?.research.firecrawl ? "ok" : "muted",
+      body: "Fetches the untrusted pages an agent reads so the security engine can check them for prompt injection before a payment is prepared.",
+    },
+    {
+      icon: Zap,
+      name: "x402 payments",
+      status: "Via @fuse/sdk",
+      tone: "muted",
+      body: "Paid APIs answer 402 Payment Required with a price and pay-to address. The agent pays through Fuse with the SDK and retries with the payment proof.",
+    },
+  ];
+
   return (
     <>
-      <PageHeader
-        title="Integrations"
-        body="This console runs a browser-side mirror of the program's checks. Each integration below is stubbed with recorded data until it is connected."
-      />
+      <PageHeader title="Integrations" body="What the console is connected to right now." />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {ITEMS.map(({ icon: Icon, name, status, body, detail }) => (
+        {items.map(({ icon: Icon, name, status: s, tone, body, detail }) => (
           <Card key={name} className="p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -52,7 +72,17 @@ export function Integrations() {
                 </span>
                 <p className="text-sm font-semibold">{name}</p>
               </div>
-              <span className="rounded-full border border-fuse/40 px-2.5 py-0.5 font-mono text-xs text-fuse-ink">{status}</span>
+              <span
+                className={
+                  tone === "ok"
+                    ? "rounded-full bg-ok-dim px-2.5 py-0.5 font-mono text-xs text-ok"
+                    : tone === "bad"
+                      ? "rounded-full bg-bad-dim px-2.5 py-0.5 font-mono text-xs text-bad"
+                      : "rounded-full border border-line-strong px-2.5 py-0.5 font-mono text-xs text-muted"
+                }
+              >
+                {s}
+              </span>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-muted">{body}</p>
             {detail && (
@@ -62,40 +92,6 @@ export function Integrations() {
             )}
           </Card>
         ))}
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader title="Fund the vault" meta="Anyone can deposit. Only policy-checked instructions can withdraw." />
-          <form
-            className="flex items-end gap-3 p-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const n = Number(deposit);
-              if (n > 0) dispatch({ type: "deposit", amount: n });
-            }}
-          >
-            <div className="flex-1">
-              <Field label="Amount (USDC)">
-                <Input type="number" min="0" step="1" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
-              </Field>
-            </div>
-            <Button type="submit">
-              <Plus className="size-4" /> Deposit
-            </Button>
-          </form>
-        </Card>
-        <Card>
-          <CardHeader title="Demo data" meta={`${state.ledger.length} ledger entries · ${state.events.length} events stored locally`} />
-          <div className="flex flex-wrap gap-2 p-4">
-            <Button onClick={() => dispatch({ type: "resetActivity" })}>
-              <RotateCcw className="size-4" /> Clear activity
-            </Button>
-            <Button variant="ghost" onClick={() => dispatch({ type: "resetAll" })}>
-              Reset everything
-            </Button>
-          </div>
-        </Card>
       </div>
     </>
   );

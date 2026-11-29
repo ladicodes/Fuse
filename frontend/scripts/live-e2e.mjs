@@ -90,7 +90,7 @@ try {
   await cdp("Runtime.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: WALLET });
-  await cdp("Page.navigate", { url: `${BASE}/console/live` });
+  await cdp("Page.navigate", { url: `${BASE}/console` });
   check("live page renders sign-in", await waitText("Connect a wallet", 20000));
   check("demo popup does not cover live page", !(await text()).includes("Set up your Fuse vault"));
   check("API reachable indicator", await waitText("Fuse API reachable"));

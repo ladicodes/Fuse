@@ -48,7 +48,7 @@ export function Live() {
     <div className="flex flex-col gap-8">
       <PageHeader
         eyebrow={`Live · ${CLUSTER}`}
-        title="Live vault"
+        title="Console"
         body="Real wallet, real Fuse API, real Solana program. Every owner change is signed by your wallet and only shown as in force once the chain confirms it."
       />
       {signedIn ? <LiveConsole /> : <SignIn />}
@@ -84,7 +84,7 @@ function SignIn() {
             <a className="underline" href="https://phantom.com" target="_blank" rel="noreferrer">
               Phantom
             </a>{" "}
-            or Solflare, then reload. To try Fuse without a wallet, use the Simulator.
+            or Solflare, then reload.
           </li>
         )}
         {wallets.map((w) => (

@@ -46,7 +46,7 @@ pnpm install
 pnpm dev                      # http://localhost:5173
 ```
 
-**Live console** (`/console/live`): a real wallet (Phantom, Solflare or Backpack) signs in, creates
+**Console** (`/console`): a real wallet (Phantom, Solflare or Backpack) signs in, creates
 vaults, deposits, delegates agents and runs emergency stops through the Fuse API. Vite proxies
 `/api` to `http://127.0.0.1:3000`.
 
@@ -60,14 +60,25 @@ vaults, deposits, delegates agents and runs emergency stops through the Fuse API
 
 Tests for the wiring: `npm run test:frontend-client` in `backend/` runs the dashboard's API client
 against a throwaway validator and database; `node frontend/scripts/live-e2e.mjs <dir>` drives the
-live console in headless Chromium against a running localnet stack.
+console in headless Chromium against a running localnet stack.
+
+**Deploy the frontend to Vercel:** import the repo, set **Root Directory** to `frontend` (it has
+`vercel.json`: Vite build, SPA rewrites, security headers) and add these environment variables:
+
+| Variable | Value |
+|---|---|
+| `VITE_FUSE_API_URL` | Public URL of the Fuse API, e.g. `https://fuse-api.example.com` |
+| `VITE_FUSE_CLUSTER` | `devnet` |
+
+Then point the API at the deployed site, or wallet sign-in is refused: `AUTH_DOMAIN=<your-app>.vercel.app`,
+`AUTH_URI=https://<your-app>.vercel.app` and add that origin to `CORS_ALLOWED_ORIGINS`.
 
 ## Status
 
 | Part | State |
 |---|---|
 | Backend | All five stages implemented and verified on a local Solana validator. Program deployed to **devnet** (`backend/docs/evidence/DEVNET_DEPLOYMENT.md`). **Not externally audited.** |
-| Frontend | Simulator and demo pages run client-side on simulated data. The live console (`/console/live`) is wired to the API: wallet sign-in, vaults, delegation, agent payments, incidents, activity and emergency stop. |
+| Frontend | Landing page plus a console wired to the Fuse API and program: wallet sign-in, vaults, delegation, agent payments, incidents, activity and emergency stop. No simulated data. |
 
 ## Security model in brief
 
