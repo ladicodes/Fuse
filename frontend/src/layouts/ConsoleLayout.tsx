@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { CornerDownLeft, Power, RotateCcw, Search } from "lucide-react";
 import { Logo } from "../components/Logo";
+import { DemoWalletProvider, WalletButton } from "../components/DemoWallet";
 import { RevokeControl } from "../components/shared";
 import { Address, StatusDot, ThemeToggle, cx } from "../components/ui";
 import { MOTION_OK, gsap, useGSAP } from "../lib/gsap";
@@ -108,7 +109,7 @@ function StatusRail() {
         </span>
       </span>
       <span className="ml-auto inline-flex items-center gap-2" title="Policy checks run in the browser with the same rules as the program.">
-        <StatusDot tone="fuse" /> Localnet, simulated
+        <StatusDot tone="fuse" /> Demo mode, simulated
       </span>
     </div>
   );
@@ -155,6 +156,7 @@ export function ConsoleLayout() {
   );
 
   return (
+    <DemoWalletProvider>
     <div className="min-h-dvh">
       <header className="sticky top-0 z-40 bg-bg">
         <div className="flex flex-wrap items-center gap-x-6 border-b border-line px-4 sm:px-6 lg:flex-nowrap lg:px-10">
@@ -173,6 +175,7 @@ export function ConsoleLayout() {
             </button>
             <ThemeToggle />
             <RevokeControl compact />
+            <WalletButton />
           </div>
         </div>
         <StatusRail />
@@ -183,6 +186,7 @@ export function ConsoleLayout() {
       </main>
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
     </div>
+    </DemoWalletProvider>
   );
 }
 
