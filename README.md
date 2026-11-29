@@ -46,12 +46,28 @@ pnpm install
 pnpm dev                      # http://localhost:5173
 ```
 
+**Live console** (`/console/live`): a real wallet (Phantom, Solflare or Backpack) signs in, creates
+vaults, deposits, delegates agents and runs emergency stops through the Fuse API. Vite proxies
+`/api` to `http://127.0.0.1:3000`.
+
+- **Devnet:** in `backend/.env` set `SOLANA_CLUSTER=devnet` and
+  `SOLANA_RPC_URL=https://api.devnet.solana.com`, run `npm run dev`, then `pnpm dev` in `frontend/`.
+  Your wallet needs devnet SOL and a balance of the vault's mint to deposit.
+- **Localnet:** run `solana-test-validator --reset --bpf-program 2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9 backend/target/deploy/fuse.so`,
+  keep the backend defaults, and start the frontend with `VITE_FUSE_CLUSTER=localnet pnpm dev`.
+- "Add a demo agent" generates the agent key and API key **in the browser tab** (memory only) so
+  the agent side can be shown live. In production both stay with the agent.
+
+Tests for the wiring: `npm run test:frontend-client` in `backend/` runs the dashboard's API client
+against a throwaway validator and database; `node frontend/scripts/live-e2e.mjs <dir>` drives the
+live console in headless Chromium against a running localnet stack.
+
 ## Status
 
 | Part | State |
 |---|---|
-| Backend | All five stages implemented and verified on a **local** Solana validator. Live Claude and Firecrawl verified. Devnet-ready, **not deployed**. **Not externally audited.** |
-| Frontend | Runs client-side against simulated data; not yet wired to the API. Integration contract: `backend/docs/FRONTEND_INTEGRATION.md`. |
+| Backend | All five stages implemented and verified on a local Solana validator. Program deployed to **devnet** (`backend/docs/evidence/DEVNET_DEPLOYMENT.md`). **Not externally audited.** |
+| Frontend | Simulator and demo pages run client-side on simulated data. The live console (`/console/live`) is wired to the API: wallet sign-in, vaults, delegation, agent payments, incidents, activity and emergency stop. |
 
 ## Security model in brief
 

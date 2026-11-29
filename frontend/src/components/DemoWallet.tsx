@@ -32,7 +32,8 @@ function loadWallet(): WalletState | null {
 
 export function DemoWalletProvider({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<WalletState | null>(loadWallet);
-  const [modal, setModal] = useState(() => !loadWallet());
+  // The live console has its own real-wallet sign-in; don't cover it with the demo flow.
+  const [modal, setModal] = useState(() => !loadWallet() && !window.location.pathname.startsWith("/console/live"));
 
   useEffect(() => {
     try {
@@ -134,7 +135,17 @@ function ConnectFlow({ onDone, onClose }: { onDone: (w: WalletState) => void; on
               </li>
             ))}
           </ul>
-        ) : (
+        ) : null}
+        {!name && (
+          <p className="border-t border-line px-5 py-3 text-xs text-muted">
+            Have a real wallet?{" "}
+            <a href="/console/live" className="font-medium text-fg underline">
+              Use the live devnet console
+            </a>
+            .
+          </p>
+        )}
+        {!name ? null : (
           <div className="p-5">
             <ol className="flex flex-col gap-3">
               {STEPS.map((s, i) => (

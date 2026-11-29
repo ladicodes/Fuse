@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;width:1500px;height:500px;overflow:hidden;background:#0b0c10;font-family:Geist,sans-serif;color:#f2f3f5}
+.wrap{position:relative;width:1500px;height:500px;
+ background-image:linear-gradient(rgb(255 255 255/.035) 1px,transparent 1px),linear-gradient(90deg,rgb(255 255 255/.035) 1px,transparent 1px);background-size:40px 40px}
+.left{position:absolute;left:96px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center}
+.brand{display:flex;align-items:center;gap:22px}
+.brand h1{font-size:104px;font-weight:700;letter-spacing:-.04em;margin:0;line-height:1}
+.tag{font-size:34px;font-weight:500;color:#f2f3f5;margin:34px 0 10px;letter-spacing:-.01em}
+.sub{font-size:22px;color:#a3a9b6;margin:0}
+.panel{position:absolute;right:96px;top:50%;transform:translateY(-50%);width:500px;background:#13151b;border:1px solid #262a33;border-radius:16px;padding:22px 24px;font-family:"JetBrains Mono",monospace;font-size:17px}
+.row{display:grid;grid-template-columns:1fr 120px 150px;align-items:center;padding:13px 0;border-top:1px solid #262a33}
+.row:first-of-type{border-top:0}
+.k{color:#a3a9b6}.amt{color:#f2f3f5;text-align:right;padding-right:18px}.b{justify-self:end}
+.b{padding:4px 10px;border-radius:6px;font-size:14px;font-weight:500}
+.ok{color:#3ddc9f;background:#0d2a20}.bad{color:#ff5c78;background:#34121a}.hold{color:#a99cff;background:#1d1940}
+.head{color:#8b919e;font-size:13px;letter-spacing:.08em;margin-bottom:6px}
+</style></head><body><div class="wrap">
+<div class="left">
+ <div class="brand">
+  <svg width="96" height="96" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#13151b" stroke="#262a33" stroke-width=".5"/><rect x="5" y="12" width="22" height="8" rx="2" fill="none" stroke="#ffb020" stroke-width="2"/><path d="M2 16h3M27 16h3" stroke="#ffb020" stroke-width="2" stroke-linecap="round"/><path d="M9 16h4l2-3 2 6 2-3h4" fill="none" stroke="#ffb020" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <h1>Fuse</h1>
+ </div>
+ <p class="tag">A financial firewall for AI agents.</p>
+ <p class="sub">Spending policy enforced on-chain, on Solana.</p>
+</div>
+<div class="panel">
+ <div class="head">AGENT PAYMENT REQUESTS</div>
+ <div class="row"><span class="k">api.research.dev</span><span class="amt">0.02 USDC</span><span class="b ok">AUTHORIZED</span></div>
+ <div class="row"><span class="k">unknown wallet</span><span class="amt">500 USDC</span><span class="b bad">BLOCKED</span></div>
+ <div class="row"><span class="k">data.feed.xyz</span><span class="amt">9.50 USDC</span><span class="b bad">DAILY LIMIT</span></div>
+ <div class="row"><span class="k">new vendor</span><span class="amt">4.00 USDC</span><span class="b hold">NEEDS OWNER</span></div>
+</div>
+</div></body></html>

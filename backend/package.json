@@ -37,6 +37,7 @@
     "demo:agentic-threat": "tsx --conditions=source --env-file-if-exists=.env scripts/demo-agentic-threat.ts",
     "demo:hackathon": "tsx --conditions=source scripts/demo-hackathon.ts",
     "verify:live": "tsx --conditions=source --env-file-if-exists=.env scripts/verify-live-integrations.ts",
+    "test:frontend-client": "tsx --conditions=source scripts/frontend-client-smoke.ts",
     "openapi:check": "tsx --conditions=source scripts/check-openapi.ts",
     "devnet:preflight": "tsx --conditions=source scripts/devnet-preflight.ts",
     "devnet:verify": "tsx --conditions=source --env-file-if-exists=.env scripts/devnet-verify.ts",

@@ -17,6 +17,7 @@ const NAV = [
   { to: "/console/activity", label: "Activity" },
   { to: "/console/events", label: "Events" },
   { to: "/console/integrations", label: "Integrations" },
+  { to: "/console/live", label: "Live" },
 ];
 
 /** Tab strip with a sliding underline that follows the active route. */
@@ -120,6 +121,8 @@ export function ConsoleLayout() {
   const { state } = useStore();
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  // The live console shows real chain data; hide the simulator's rail and controls there.
+  const live = location.pathname.startsWith("/console/live");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -174,11 +177,11 @@ export function ConsoleLayout() {
               <kbd className="hidden font-mono text-xs xl:inline">Ctrl K</kbd>
             </button>
             <ThemeToggle />
-            <RevokeControl compact />
-            <WalletButton />
+            {!live && <RevokeControl compact />}
+            {!live && <WalletButton />}
           </div>
         </div>
-        <StatusRail />
+        {!live && <StatusRail />}
       </header>
 
       <main ref={mainRef} className="px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
