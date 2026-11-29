@@ -19,7 +19,7 @@ Solana program, not the backend and not the AI, decides whether money can move.
 > - verified on a **local** Solana validator;
 > - devnet-ready, but **not deployed**;
 > - **not externally audited**;
-> - live AI (Claude) and Firecrawl were **verified live** on 2026-11-28
+> - live AI (Anthropic) and Firecrawl were **verified live** on 2026-11-28
 >   (`docs/evidence/LIVE_VERIFICATION_REPORT.md`). Automated tests still use a labelled mocked AI and
 >   controlled fixture content.
 >
@@ -86,7 +86,7 @@ into chats or tickets.
 
 ```bash
 AI_PROVIDER=anthropic
-ANTHROPIC_API_KEY=…          # Claude (default model claude-opus-5-5)
+ANTHROPIC_API_KEY=…          # Anthropic AI analysis
 FIRECRAWL_API_KEY=…          # live research
 npm run verify:live          # checks both, without printing the keys
 ```
@@ -141,7 +141,7 @@ amount, recipient, payment id) **before** asking the signer.
 | `npm run demo:hackathon` | Scenarios A–G plus the unrestricted-agent contrast |
 | `npm run demo:agentic-threat` | Part 4 controlled prompt-injection demonstration |
 | `npm run demo:compromised-signer` · `npm run demo:e2e` | Part 2 and Part 3 demonstrations |
-| `npm run verify:live` | Live Claude and Firecrawl check (needs credentials) |
+| `npm run verify:live` | Live AI and Firecrawl check (needs credentials) |
 | `npm run openapi:export -w @fuse/api` · `npm run openapi:check` | Regenerate and validate `docs/openapi.json` |
 | `npm run db:migrate` · `npm run db:generate` | Migrations |
 | `npm run devnet:preflight` | Read-only devnet readiness checks (never deploys) |
