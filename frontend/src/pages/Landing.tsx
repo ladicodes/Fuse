@@ -388,14 +388,14 @@ export function Landing() {
               Fuse keeps agent funds in a Solana program vault. Each payment is checked on-chain against limits you set: amount, daily total, token, recipient and program. A payment that breaks a rule fails.
             </p>
             <div data-hero-cta className="mt-8 flex flex-wrap gap-3">
-              <Link to="/console">
+              <Link to="/console/demo">
                 <Button variant="primary">
-                  Open console <ArrowRight className="size-4" />
+                  Run the attack demo <ArrowRight className="size-4" />
                 </Button>
               </Link>
-              <a href={`https://explorer.solana.com/address/${PROGRAM_ID}?cluster=devnet`} target="_blank" rel="noreferrer">
-                <Button>View program on devnet</Button>
-              </a>
+              <Link to="/console">
+                <Button>Open console</Button>
+              </Link>
             </div>
           </div>
         </div>
@@ -475,12 +475,12 @@ export function Landing() {
         </p>
         <div className="mt-16 flex flex-col items-start gap-6 px-6 sm:flex-row sm:items-center sm:justify-between lg:px-12 xl:px-20">
           <div>
-            <h2 className="font-display text-3xl font-medium tracking-display">Give your agent a budget it can't break</h2>
-            <p className="mt-2 text-muted">Connect a wallet, create a vault, set limits and watch the program refuse what breaks them.</p>
+            <h2 className="font-display text-3xl font-medium tracking-display">Try to drain the demo vault</h2>
+            <p className="mt-2 text-muted">Three scripted attacks, a manual payment form, and a revoke switch.</p>
           </div>
-          <Link to="/console">
+          <Link to="/console/demo">
             <Button variant="primary">
-              Open console <ArrowRight className="size-4" />
+              Run the attack demo <ArrowRight className="size-4" />
             </Button>
           </Link>
         </div>
@@ -489,7 +489,9 @@ export function Landing() {
       <footer className="border-t border-line px-6 lg:px-12 xl:px-20">
         <div className="flex flex-col gap-2 py-6 text-xs text-faint sm:flex-row sm:justify-between">
           <span>Fuse · spending limits for AI agents on Solana</span>
-          <span>Program {PROGRAM_ID.slice(0, 4)}…{PROGRAM_ID.slice(-4)} on Solana devnet. Not audited.</span>
+          <a href={`https://explorer.solana.com/address/${PROGRAM_ID}?cluster=devnet`} target="_blank" rel="noreferrer" className="hover:text-fg">
+            Program {PROGRAM_ID.slice(0, 4)}…{PROGRAM_ID.slice(-4)} on Solana devnet. Not audited.
+          </a>
         </div>
       </footer>
     </div>

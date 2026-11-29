@@ -49,7 +49,15 @@ const waitText = async (s, ms = 60000) => {
   return false;
 };
 // Click the button whose visible text matches; optionally inside the section with a heading.
-const click = (label, section) => ev(`(() => {
+// Retries for up to 15 s so a button that is briefly disabled (request in flight) is not skipped.
+const click = async (label, section) => {
+  for (let i = 0; i < 30; i++) {
+    if (await clickOnce(label, section)) return true;
+    await sleep(500);
+  }
+  return false;
+};
+const clickOnce = (label, section) => ev(`(() => {
   const root = ${section ? `[...document.querySelectorAll("section")].find(s => s.querySelector("h2")?.textContent === ${JSON.stringify(section)})` : "document"};
   const b = [...root.querySelectorAll("button")].find(b => b.textContent.trim().includes(${JSON.stringify(label)}) && !b.disabled);
   if (!b) return false; b.click(); return true; })()`);
@@ -61,6 +69,11 @@ const fill = (labelText, value, section) => ev(`(() => {
   Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(value)});
   el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
   return true; })()`);
+
+const go = async (path) => {
+  await ev(`history.pushState({}, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate"))`);
+  await sleep(1200);
+};
 
 // Test wallet: an Ed25519 WebCrypto key exposed as window.phantom.solana (persisted for reloads).
 const WALLET = `(() => {
@@ -90,7 +103,7 @@ try {
   await cdp("Runtime.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: WALLET });
-  await cdp("Page.navigate", { url: `${BASE}/console` });
+  await cdp("Page.navigate", { url: `${BASE}/console/setup` });
   check("live page renders sign-in", await waitText("Connect a wallet", 20000));
   check("demo popup does not cover live page", !(await text()).includes("Set up your Fuse vault"));
   check("API reachable indicator", await waitText("Fuse API reachable"));
@@ -126,7 +139,8 @@ try {
   await click("Create vault", "Vaults");
   check("create vault confirmed on-chain", await waitText("Confirmed on-chain. In force.", 90000));
   await waitText("Agent budget");
-  await fill("Amount", "50", "Vaults").catch(() => {});
+  // The deposit field appears once the API sees the vault as active on-chain.
+  for (let i = 0; i < 60 && !(await ev(`!!document.querySelector('input[aria-label="Amount"]')`)); i++) await sleep(1000);
   await ev(`(() => { const el = document.querySelector('input[aria-label="Amount"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"50"); el.dispatchEvent(new Event("input",{bubbles:true})); })()`);
   await click("Deposit", "Vaults");
   await sleep(1000);
@@ -168,12 +182,63 @@ try {
   await click("Request payment", "Act as the agent");
   check("agent pays 11 > 10 → blocked", await waitText("EXCEEDS_PER_PAYMENT_LIMIT", 60000));
   await sleep(6500);
-  check("payments table lists confirmed + blocked", (await text()).includes("confirmed") && (await text()).includes("blocked"));
   check("incidents opened", !(await text()).includes("No incidents"));
   await shot("05-blocked");
 
-  await click("Emergency stop", "Agents and policies");
-  check("emergency stop: API suspended now", await waitText("API access suspended for", 30000));
+  // ---- Real pages on the same live data
+  await go("/console");
+  check("overview: daily allowance from chain", await waitText("left today", 20000) && (await text()).includes("20.00"));
+  check("overview: breakers show tripped rules", (await text()).includes("RecipientNotAllowed × 1") && (await text()).includes("ExceedsPerPaymentLimit × 1"));
+  check("overview: payment log and incidents", (await text()).includes("Payment log") && !(await text()).includes("No incidents."));
+  check("nav: approvals badge shows 1", await ev(`[...document.querySelectorAll('nav[aria-label="Console"] a')].find(a => a.textContent.startsWith("Approvals"))?.textContent.includes("1")`));
+  check("status rail: real vault telemetry", (await text()).includes("Agent active") && (await text()).includes("spent today"));
+  await shot("06-overview");
+
+  await go("/console/activity");
+  check("activity: 3 payments with results", await waitText("Paid", 10000) && (await text()).includes("Rejected") && (await text()).includes("on-chain rule"));
+  await go("/console/events");
+  check("events: incidents listed", await waitText("Blocked payment", 10000));
+
+  await go("/console/approvals");
+  check("approvals: attacker recipient in queue", await waitText("Approve recipient", 10000) && (await text()).includes("never paid this address"));
+  await shot("07-approvals");
+  await click("Approve recipient");
+  check("approvals: allowlist update confirmed on-chain", await waitText("Confirmed on-chain. In force.", 90000));
+  await sleep(6500);
+  check("approvals: queue empty after approval", (await text()).includes("Nothing to review"));
+
+  await go("/console/policy");
+  check("policy: shows on-chain rules", await waitText("Within the per-payment limit", 10000) && (await text()).includes("Policy version"));
+  check("policy: allowlist now has 2 recipients", await ev(`document.querySelectorAll('button[aria-label^="Remove "]').length`) === 2);
+  await ev(`(() => { const el = document.querySelector('input[aria-label="Per-payment limit"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"12"); el.dispatchEvent(new Event("input",{bubbles:true})); })()`);
+  await sleep(300);
+  check("policy: diff shows change", (await text()).includes("1 rule changed"));
+  await click("Sign with owner wallet");
+  check("policy: update confirmed on-chain", await waitText("Update policy:Confirmed on-chain", 90000) || (await waitText("Confirmed on-chain. In force.", 5000)));
+  await sleep(6500);
+  await go("/console");
+  check("overview: per-payment limit now 12", await waitText("12 max", 15000));
+  await shot("08-policy");
+
+  // Approved recipient can now be paid by the agent.
+  await go("/console/setup");
+  await waitText("Act as the agent", 20000);
+  await fill("Recipient wallet", attacker, "Act as the agent");
+  await fill("Amount", "5", "Act as the agent");
+  await click("Request payment", "Act as the agent");
+  check("after approval: payment to that recipient confirms", await waitText("View on Explorer", 90000));
+
+  // Simulator still works next to real data.
+  await go("/console/demo");
+  check("simulator: renders with demo banner", await waitText("Attack simulator", 10000) && (await text()).includes("Demo data only"));
+  await ev(`document.querySelector('[aria-label="Play three times faster"]')?.click()`);
+  await click("Run scenario");
+  check("simulator: injection scenario completes", await waitText("Run again", 90000));
+  await go("/console/setup");
+  await waitText("Agents and policies", 20000);
+
+  await click("Emergency stop");
+  check("emergency stop: API suspended now", await waitText("API access suspended", 30000));
   check("emergency stop: on-chain pause confirmed", await waitText("On-chain pause (Agent budget):Confirmed on-chain", 90000) || (await waitText("Confirmed on-chain. In force.", 5000)));
   check("policy now paused on-chain", await waitText("On-chain: paused", 20000));
   check("activity feed populated", !(await text()).includes("No activity yet."));

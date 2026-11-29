@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Bot, ExternalLink, Loader2, LogOut, Plus, Power, RefreshCw, Send, ShieldAlert, Wallet } from "lucide-react";
 import { Address, Button, Empty, Field, Input, Select, cx } from "../components/ui";
 import { PageHeader } from "../layouts/ConsoleLayout";
 import { ago } from "../lib/format";
 import {
   API_BASE,
-  ApiError,
   CLUSTER,
   DEFAULT_MINT,
   explorerAddress,
@@ -16,55 +15,90 @@ import {
   type AdminTransaction,
   type Agent,
   type Incident,
-  type Organization,
   type Payment,
-  type Policy,
-  type Vault,
 } from "../live/api";
 import { agentPay, generateAgentKey, getSolBalance, requestAirdrop, type AgentPayment, type DemoAgentKey } from "../live/agent";
+import { errText, useLiveData, type LiveData } from "../live/data";
 import { useLive } from "../live/session";
 import { detectWallets } from "../live/wallet";
 
 const RPC_URL: string =
   (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_FUSE_RPC_URL ?? (CLUSTER === "localnet" ? "http://127.0.0.1:8899" : `https://api.${CLUSTER}.solana.com`);
 
-function errText(e: unknown): string {
-  if (e instanceof ApiError) return `${e.code}: ${e.message}${e.requestId ? ` (request ${e.requestId})` : ""}`;
-  if (e instanceof Error) return e.message;
-  return String(e);
-}
+type Data = LiveData;
 
-/** Signing status shown while an owner transaction is in flight. */
-interface TxStatus {
-  label: string;
-  state: "signing" | AdminTransaction["state"] | "error";
-  signature?: string | null;
-  error?: string;
-}
-
+/** Vaults & agents: create vaults, fund them, add agents, delegate and act as the agent. */
 export function Live() {
-  const { signedIn } = useLive();
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        eyebrow={`Live · ${CLUSTER}`}
-        title="Console"
-        body="Real wallet, real Fuse API, real Solana program. Every owner change is signed by your wallet and only shown as in force once the chain confirms it."
-      />
-      {signedIn ? <LiveConsole /> : <SignIn />}
-    </div>
+    <RequireSignIn>
+      <div className="flex flex-col gap-8">
+        <PageHeader
+          eyebrow={`Live · ${CLUSTER}`}
+          title="Vaults & agents"
+          body="Create vaults, fund them and give agents a policy. Every owner change is signed by your wallet and only shown as in force once the chain confirms it."
+        />
+        <LiveConsole />
+      </div>
+    </RequireSignIn>
   );
 }
 
-function SignIn() {
+/** Pages that need real data render the sign-in (and organization setup) first. */
+export function RequireSignIn({ children }: { children: ReactNode }) {
+  const { signedIn, orgId, setOrgId } = useLive();
+  const { loading, refresh } = useLiveData();
+  if (!signedIn)
+    return (
+      <div className="flex flex-col gap-8">
+        <PageHeader eyebrow={`Live · ${CLUSTER}`} title="Connect your wallet" body="This page shows real data from the Fuse API and the Solana program. Sign in with the wallet that owns your vaults." />
+        <SignIn />
+      </div>
+    );
+  if (loading) return <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="size-4 animate-spin" /> Loading your organization…</p>;
+  if (!orgId)
+    return (
+      <CreateOrg
+        onCreated={async (id) => {
+          setOrgId(id);
+          await refresh();
+        }}
+      />
+    );
+  return <>{children}</>;
+}
+
+function apiDownHint(): string {
+  const where = API_BASE || "this site";
+  if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) return `Fuse API unreachable at ${where}. Start it with npm run dev in backend/.`;
+  if (!API_BASE) return "Fuse API not configured. Set VITE_FUSE_API_URL to the API's public URL and redeploy.";
+  return `Fuse API unreachable at ${where}. It may be waking up (free hosting sleeps when idle); try again in a minute.`;
+}
+
+export function SignIn() {
   const { signIn, api } = useLive();
   const [wallets] = useState(detectWallets);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [apiUp, setApiUp] = useState<boolean | null>(null);
 
+  // Re-check until the API answers: free hosting can take ~30s to wake from sleep.
   useEffect(() => {
-    api.health().then(() => setApiUp(true), () => setApiUp(false));
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () =>
+      api.health().then(
+        () => !stop && setApiUp(true),
+        () => {
+          if (stop) return;
+          setApiUp(false);
+          timer = setTimeout(check, 5000);
+        },
+      );
+    check();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
   }, [api]);
 
   return (
@@ -75,7 +109,7 @@ function SignIn() {
       </p>
       <p className="mt-3 flex items-center gap-2 text-xs text-muted">
         <span className={cx("size-2 rounded-full", apiUp ? "bg-ok" : apiUp === false ? "bg-bad" : "bg-fuse")} />
-        {apiUp ? "Fuse API reachable" : apiUp === false ? `Fuse API unreachable at ${API_BASE || "this origin"}. Start it with npm run dev in backend/.` : "Checking Fuse API…"}
+        {apiUp ? "Fuse API reachable" : apiUp === false ? apiDownHint() : "Checking Fuse API…"}
       </p>
       <ul className="mt-5 flex flex-col gap-2">
         {wallets.length === 0 && (
@@ -116,91 +150,9 @@ function SignIn() {
   );
 }
 
-interface Data {
-  orgs: Organization[];
-  overview: Record<string, any> | null;
-  vaults: Vault[];
-  balances: Record<string, string | null>;
-  policies: Policy[];
-  agents: Agent[];
-  payments: Payment[];
-  incidents: Incident[];
-}
-
-const EMPTY: Data = { orgs: [], overview: null, vaults: [], balances: {}, policies: [], agents: [], payments: [], incidents: [] };
-
 function LiveConsole() {
-  const { api, wallet, orgId, setOrgId, signOut } = useLive();
-  const [data, setData] = useState<Data>(EMPTY);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [tx, setTx] = useState<TxStatus | null>(null);
-  const [demoAgents, setDemoAgents] = useState<Record<string, { key: DemoAgentKey; apiKey: string }>>({});
-
-  const refresh = useCallback(async () => {
-    try {
-      const orgs = await api.organizations();
-      const org = orgId && orgs.some((o) => o.id === orgId) ? orgId : (orgs[0]?.id ?? null);
-      if (org !== orgId) setOrgId(org);
-      if (!org) {
-        setData({ ...EMPTY, orgs });
-        return;
-      }
-      const [overview, vaults, agents, payments, incidents] = await Promise.all([
-        api.overview(org).catch(() => null),
-        api.vaults(org),
-        api.agents(org),
-        api.transactions(org),
-        api.incidents(org),
-      ]);
-      const [balances, policies] = await Promise.all([
-        Promise.all(vaults.map((v) => api.vaultBalance(v.id).then((b) => [v.id, b.amount] as const, () => [v.id, null] as const))).then(Object.fromEntries),
-        Promise.all(vaults.map((v) => api.policies(v.id).catch(() => [] as Policy[]))).then((x) => x.flat()),
-      ]);
-      setData({ orgs, overview, vaults, balances, policies, agents, payments, incidents });
-      setError(null);
-    } catch (e) {
-      if (e instanceof ApiError && (e.status === 401 || e.code === "SESSION_EXPIRED")) {
-        await signOut();
-        return;
-      }
-      setError(errText(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [api, orgId, setOrgId, signOut]);
-
-  useEffect(() => {
-    refresh();
-    const t = setInterval(refresh, 6000);
-    return () => clearInterval(t);
-  }, [refresh]);
-
-  /** Signs a prepared owner transaction with the connected wallet and tracks it to a final state. */
-  const runOwnerTx = useCallback(
-    async (label: string, prepare: () => Promise<AdminTransaction>) => {
-      if (!wallet) {
-        setTx({ label, state: "error", error: "Reconnect your wallet to sign. Sign out and sign in again." });
-        return null;
-      }
-      setTx({ label, state: "signing" });
-      try {
-        const prepared = await prepare();
-        if (prepared.signer !== wallet.address) throw new Error(`This transaction must be signed by ${prepared.signer}, but the connected wallet is ${wallet.address}.`);
-        const done = await api.signAndSubmit(prepared, wallet.signBytes, { onUpdate: (t) => setTx({ label, state: t.state, signature: t.signature }) });
-        const err = done.error as { program?: { name?: string } } | null;
-        setTx({ label, state: done.state, signature: done.signature, error: done.state === "failed" ? (err?.program?.name ?? "Transaction failed on-chain.") : undefined });
-        await refresh();
-        return done;
-      } catch (e) {
-        setTx({ label, state: "error", error: errText(e) });
-        return null;
-      }
-    },
-    [api, wallet, refresh],
-  );
-
-  if (loading) return <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="size-4 animate-spin" /> Loading your organization…</p>;
+  const { wallet, orgId, setOrgId, signOut } = useLive();
+  const { data, error, refresh, runOwnerTx, demoAgents, setDemoAgents } = useLiveData();
 
   const ov = data.overview;
   const chainUp = ov?.chain?.available;
@@ -227,7 +179,7 @@ function LiveConsole() {
           <span className={cx("size-2 rounded-full", chainUp ? "bg-ok" : "bg-bad")} /> {chainUp ? `Chain ${CLUSTER} · slot ${ov?.chain?.slot}` : "Chain unavailable"}
         </span>
         <span className="ml-auto flex gap-2">
-          <Button size="sm" variant="ghost" onClick={refresh}>
+          <Button size="sm" variant="ghost" onClick={() => void refresh()}>
             <RefreshCw className="size-3.5" /> Refresh
           </Button>
           <Button size="sm" variant="ghost" onClick={signOut}>
@@ -237,56 +189,15 @@ function LiveConsole() {
       </div>
 
       {error && <p className="rounded-lg bg-bad-dim px-3 py-2 text-sm text-bad">{error}</p>}
-      {tx && <TxBanner tx={tx} onClose={() => setTx(null)} />}
 
-      {!orgId ? (
-        <CreateOrg onCreated={async (id) => { setOrgId(id); await refresh(); }} />
-      ) : (
-        <>
-          <Stats data={data} />
-          <Vaults data={data} runOwnerTx={runOwnerTx} />
-          <Agents data={data} runOwnerTx={runOwnerTx} demoAgents={demoAgents} setDemoAgents={setDemoAgents} refresh={refresh} />
-          <AgentPaymentPanel data={data} demoAgents={demoAgents} refresh={refresh} />
-          <Payments payments={data.payments} />
-          <Incidents incidents={data.incidents} refresh={refresh} />
-          <ActivityFeed orgId={orgId} />
-        </>
-      )}
+      <Vaults data={data} runOwnerTx={runOwnerTx} />
+      <Agents data={data} runOwnerTx={runOwnerTx} demoAgents={demoAgents} setDemoAgents={setDemoAgents} refresh={refresh} />
+      <AgentPaymentPanel data={data} demoAgents={demoAgents} refresh={refresh} />
     </div>
   );
 }
 
-function TxBanner({ tx, onClose }: { tx: TxStatus; onClose: () => void }) {
-  const tone = tx.state === "confirmed" ? "bg-ok-dim text-ok" : tx.state === "failed" || tx.state === "error" || tx.state === "expired" ? "bg-bad-dim text-bad" : "bg-raised text-fg";
-  const text: Record<TxStatus["state"], string> = {
-    signing: "Waiting for your wallet…",
-    prepared: "Prepared, waiting for signature",
-    submitted: "Submitted, waiting for the chain (not in force yet)",
-    unknown: "Checking the chain…",
-    confirmed: "Confirmed on-chain. In force.",
-    failed: "Failed on-chain. Not applied.",
-    expired: "Expired before landing. Not applied. Try again.",
-    error: "Not sent",
-  };
-  return (
-    <div role="status" className={cx("flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm", tone)}>
-      {["signing", "submitted", "unknown", "prepared"].includes(tx.state) && <Loader2 className="size-4 animate-spin" />}
-      <span className="font-medium">{tx.label}:</span>
-      <span>{text[tx.state]}</span>
-      {tx.error && <span className="font-mono text-xs">{tx.error}</span>}
-      {tx.signature && (
-        <a className="inline-flex items-center gap-1 underline" href={explorerTx(tx.signature)} target="_blank" rel="noreferrer">
-          Explorer <ExternalLink className="size-3" />
-        </a>
-      )}
-      <button className="ml-auto text-xs underline" onClick={onClose}>
-        Dismiss
-      </button>
-    </div>
-  );
-}
-
-function Section({ title, body, action, children }: { title: string; body?: string; action?: ReactNode; children: ReactNode }) {
+export function Section({ title, body, action, children }: { title: string; body?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-card border border-line bg-surface">
       <header className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 py-4">
@@ -301,7 +212,7 @@ function Section({ title, body, action, children }: { title: string; body?: stri
   );
 }
 
-function CreateOrg({ onCreated }: { onCreated: (id: string) => void }) {
+export function CreateOrg({ onCreated }: { onCreated: (id: string) => void }) {
   const { api } = useLive();
   const [name, setName] = useState("My agents");
   const [error, setError] = useState<string | null>(null);
@@ -331,7 +242,7 @@ function CreateOrg({ onCreated }: { onCreated: (id: string) => void }) {
   );
 }
 
-function Stats({ data }: { data: Data }) {
+export function Stats({ data }: { data: Data }) {
   const ov = data.overview;
   const pay = (ov?.paymentsByMint ?? []) as { mint: string; confirmedCount: number; confirmedVolumeBaseUnits: string; blockedCount: number; blockedRequestedVolumeBaseUnits: string }[];
   const bal = (ov?.balancesByMint ?? []) as { mint: string; availableBaseUnits: string | null }[];
@@ -764,13 +675,13 @@ function PaymentResult({ p }: { p: AgentPayment }) {
   );
 }
 
-function StatusPill({ status }: { status: string }) {
+export function StatusPill({ status }: { status: string }) {
   const cls =
     status === "confirmed" ? "bg-ok text-surface" : status === "blocked" || status === "failed" ? "bg-bad text-on-bad" : status === "unknown" ? "bg-hold text-surface" : "bg-raised text-muted";
   return <span className={cx("rounded-full px-2.5 py-0.5 text-xs font-medium", cls)}>{status}</span>;
 }
 
-function Payments({ payments }: { payments: Payment[] }) {
+export function Payments({ payments }: { payments: Payment[] }) {
   return (
     <Section title="Payments" body="Paid only when confirmed on-chain. Blocked totals are requested volume, not money saved.">
       {payments.length === 0 ? (
@@ -825,7 +736,7 @@ const ORIGIN_LABEL: Record<string, string> = {
   ai_flagged: "Flagged, not blocked",
 };
 
-function Incidents({ incidents, refresh }: { incidents: Incident[]; refresh: () => Promise<void> }) {
+export function Incidents({ incidents, refresh }: { incidents: Incident[]; refresh: () => Promise<void> }) {
   const { api } = useLive();
   return (
     <Section title="Security incidents" body="Opened automatically when a request breaks a rule or looks like an attack.">
@@ -861,7 +772,7 @@ function Incidents({ incidents, refresh }: { incidents: Incident[]; refresh: () 
   );
 }
 
-function ActivityFeed({ orgId }: { orgId: string }) {
+export function ActivityFeed({ orgId }: { orgId: string }) {
   const { api } = useLive();
   const [items, setItems] = useState<ActivityItem[]>([]);
   const cursor = useRef<string | null>(null);

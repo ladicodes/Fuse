@@ -1,0 +1,64 @@
+# Render Blueprint for the Fuse API (backend/). Render → New → Blueprint → pick this repo.
+# Values marked `sync: false` are asked for once when the Blueprint is created.
+services:
+  - type: web
+    name: fuse-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    # Dev dependencies are needed: tsc builds the workspace and tsx runs the migrations.
+    buildCommand: npm ci --include=dev && npm run build
+    # Migrations are idempotent (already-applied ones are skipped), so running them on every start is safe.
+    startCommand: npm run db:migrate && npm run start
+    healthCheckPath: /ready
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: LOG_LEVEL
+        value: info
+      - key: TRUST_PROXY
+        value: "true"
+
+      # PostgreSQL. With Supabase use the "Session pooler" connection string (IPv4); the direct
+      # connection is IPv6-only and Render cannot reach it.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "5"
+
+      # Wallet sign-in. AUTH_DOMAIN = the Vercel host (no scheme), AUTH_URI = its https origin,
+      # CORS_ALLOWED_ORIGINS = the same origin (comma-separate several).
+      - key: AUTH_DOMAIN
+        sync: false
+      - key: AUTH_URI
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: SESSION_TOKEN_PEPPER
+        generateValue: true
+      - key: API_KEY_PEPPER
+        generateValue: true
+
+      # Solana devnet, where the Fuse program is deployed.
+      - key: SOLANA_CLUSTER
+        value: devnet
+      - key: SOLANA_RPC_URL
+        value: https://api.devnet.solana.com
+      - key: SOLANA_COMMITMENT
+        value: confirmed
+      - key: RECONCILIATION_WORKER_ENABLED
+        value: "true"
+      - key: CHAIN_INDEXER_ENABLED
+        value: "true"
+
+      # Security engine. To enable Claude analysis set AI_PROVIDER=anthropic and add
+      # ANTHROPIC_API_KEY in the dashboard; add FIRECRAWL_API_KEY for live research.
+      - key: SECURITY_DEFAULT_MODE
+        value: advisory
+      - key: AI_PROVIDER
+        value: none

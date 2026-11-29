@@ -70,9 +70,13 @@ export interface Policy {
   chainAvailable: boolean;
   onChain: {
     status: "active" | "paused" | "revoked";
+    policyVersion: number;
     maxPerPayment: BaseUnits;
     dailyLimit: BaseUnits;
     lifetimeLimit: BaseUnits;
+    /** Unix seconds as strings. validUntil = NO_EXPIRY means no expiry. */
+    validFrom: string;
+    validUntil: string;
     recipientMode: "allowlist" | "unrestricted";
     allowlist: string[];
     spentInDay: BaseUnits;
@@ -100,6 +104,10 @@ export interface Organization {
 
 export interface Incident {
   id: string;
+  agentId: string | null;
+  vaultId: string | null;
+  transactionRequestId: string | null;
+  reasonCodes: string[];
   type: string;
   severity: "info" | "low" | "medium" | "high" | "critical";
   status: "open" | "acknowledged" | "resolved";
@@ -132,8 +140,12 @@ export interface Payment {
   amount: BaseUnits;
   purpose: string;
   reason: Reason | null;
+  policyId: string | null;
+  signature: string | null;
   confirmedSignature: string | null;
   createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
 }
 
 export interface EmergencyStopResult {
@@ -259,6 +271,15 @@ export class FuseApi {
   ) {
     return this.data<{ policy: Policy; adminTransaction: AdminTransaction }>("POST", `/api/v1/vaults/${vaultId}/policies/prepare`, input);
   }
+  /** update_policy: the full new configuration; the owner signs it like any admin transaction. */
+  preparePolicyUpdate(
+    policyId: string,
+    input: { maxPerPayment: BaseUnits; dailyLimit: BaseUnits; lifetimeLimit: BaseUnits; validFrom?: string; validUntil?: string | null; recipientMode: "allowlist" | "unrestricted"; allowlist: string[] },
+  ) {
+    return this.data<{ policy: Policy; adminTransaction: AdminTransaction } | AdminTransaction>("PATCH", `/api/v1/policies/${policyId}/prepare`, input).then((r) =>
+      "adminTransaction" in r ? r.adminTransaction : r,
+    );
+  }
   preparePolicyAction(policyId: string, action: "pause" | "resume" | "revoke") {
     return this.data<AdminTransaction>("POST", `/api/v1/policies/${policyId}/${action}/prepare`);
   }
@@ -328,6 +349,8 @@ export function parseUnits(text: string, decimals = 6): BaseUnits {
 export const API_BASE: string = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_FUSE_API_URL ?? "";
 export const CLUSTER: string = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_FUSE_CLUSTER ?? "devnet";
 export const DEFAULT_MINT = "FETvfKq2MpjdEu2BMQQ6HNdUh5wYSVaE64WxuWfb6YuJ";
+export const NO_EXPIRY = "9223372036854775807";
+export const PROGRAM_ID = "2D9rrDUKRz2wUQ6dCmQbvW4hVQ2Ye9c2XvU8QCJSg1n9";
 
 export function explorerTx(sig: string) {
   return `https://explorer.solana.com/tx/${sig}?cluster=${CLUSTER}`;
