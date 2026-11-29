@@ -13,5 +13,7 @@
     "scripts/**/*.ts",
     "packages/sdk/examples/**/*.ts",
     "vitest.config.ts"
-  ]
+  ],
+  // Cross-package script: imports the frontend's own client (checked by the frontend's tsc), run with tsx.
+  "exclude": ["scripts/frontend-client-smoke.ts"]
 }

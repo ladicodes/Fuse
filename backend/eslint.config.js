@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "database/migrations/**", "coverage/**", "target/**", "packages/program-client/src/generated/**", "packages/program-client/scripts/**"],
+    ignores: ["**/dist/**", "**/node_modules/**", "database/migrations/**", "coverage/**", "target/**", "packages/program-client/src/generated/**", "packages/program-client/scripts/**", "scripts/frontend-client-smoke.ts"],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
